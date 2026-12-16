@@ -48,10 +48,7 @@ static LPCTSTR const k_Approved = TEXT("Software\\Microsoft\\Windows\\CurrentVer
 static LPCTSTR const k_Clsid = TEXT(Z7_SHELL_CLSID);
 #endif
 
-// Expand the shared GUID components before passing them to Z7_DEFINE_GUID.
-#define DEFINE_CONTEXT_MENU_GUID(...) Z7_DEFINE_GUID(CLSID_CZipContextMenu, __VA_ARGS__)
-DEFINE_CONTEXT_MENU_GUID(Z7_SHELL_GUID_PARTS);
-#undef DEFINE_CONTEXT_MENU_GUID
+static const GUID CLSID_CZipContextMenu = Z7_SHELL_GUID;
 
 using namespace NWindows;
 
