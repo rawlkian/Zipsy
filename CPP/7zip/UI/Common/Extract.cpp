@@ -185,7 +185,11 @@ static HRESULT DecompressArchive(
 #endif
 
       #ifdef _WIN32
-      if (smart && !multipleRoots && !item.IsAltStream)
+      if (smart && !multipleRoots
+          #ifdef SUPPORT_ALT_STREAMS
+          && !item.IsAltStream
+          #endif
+          )
       {
         UStringVector parts;
         SplitPathToParts(item.Path, parts);
