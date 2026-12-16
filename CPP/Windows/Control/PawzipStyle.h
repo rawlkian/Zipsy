@@ -229,12 +229,12 @@ inline void ToggleLightTheme()
 inline COLORREF Color(COLORREF dark, COLORREF light) { return IsLightTheme() ? light : dark; }
 inline COLORREF ThemeColor(COLORREF dark, COLORREF light, COLORREF endfieldDark, COLORREF endfieldLight)
 {
-  switch (CurrentGlassTheme())
-  {
-    case kThemeEndfield: return endfieldDark;
-    case kThemeEndfieldLight: return endfieldLight;
-    default: return Color(dark, light);
-  }
+  const EGlassTheme theme = CurrentGlassTheme();
+  if (theme == kThemeEndfield)
+    return endfieldDark;
+  if (theme == kThemeEndfieldLight)
+    return endfieldLight;
+  return Color(dark, light);
 }
 inline COLORREF Workspace() { return ThemeColor(GlacierTheme() ? RGB(7, 21, 36) : RGB(11, 19, 38), RGB(220, 232, 248), RGB(22, 24, 24), RGB(238, 237, 230)); }
 inline COLORREF Sidebar() { return ThemeColor(RGB(25, 39, 67), RGB(230, 242, 253), RGB(36, 39, 40), RGB(244, 243, 235)); }
@@ -261,12 +261,12 @@ inline HBRUSH InputBrush()
   static const HBRUSH light = ::CreateSolidBrush(RGB(246, 250, 253));
   static const HBRUSH endfield = ::CreateSolidBrush(RGB(19, 21, 22));
   static const HBRUSH endfieldLight = ::CreateSolidBrush(RGB(253, 252, 246));
-  switch (CurrentGlassTheme())
-  {
-    case kThemeEndfield: return endfield;
-    case kThemeEndfieldLight: return endfieldLight;
-    default: return LightTheme() ? light : dark;
-  }
+  const EGlassTheme theme = CurrentGlassTheme();
+  if (theme == kThemeEndfield)
+    return endfield;
+  if (theme == kThemeEndfieldLight)
+    return endfieldLight;
+  return LightTheme() ? light : dark;
 }
 
 inline COLORREF Blend(COLORREF first, COLORREF second, int percent)

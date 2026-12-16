@@ -11,6 +11,10 @@
 #include <richedit.h>
 #include <windowsx.h>
 
+#ifndef WM_MOUSEHWHEEL
+#define WM_MOUSEHWHEEL 0x020E
+#endif
+
 namespace NPawzipStyle {
 namespace {
 
