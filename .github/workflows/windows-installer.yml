@@ -1,0 +1,91 @@
+name: Windows installer
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build native components
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw 'MSVC build tools not found.' }
+          & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+
+          $native = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\originium-native"
+          $components = [ordered]@{
+            'UI/Console' = 'Originium.CLI.exe'
+            'UI/GUI' = 'Originium.GUI.exe'
+            'UI/Explorer' = 'Originium.Shell.dll'
+            'Bundles/Format7zF' = '7z.dll'
+            'Bundles/SFXWin' = '7z.sfx'
+            'Bundles/SFXCon' = '7zCon.sfx'
+          }
+          foreach ($component in $components.GetEnumerator()) {
+            Push-Location "CPP/7zip/$($component.Key)"
+            try {
+              $log = "$env:RUNNER_TEMP\$($component.Value).log"
+              nmake /nologo PLATFORM=x64 > $log 2>&1
+              if ($LASTEXITCODE -ne 0) {
+                Get-Content -LiteralPath $log -Tail 100
+                throw "Build failed for $($component.Value)."
+              }
+              Copy-Item -LiteralPath "x64/$($component.Value)" -Destination $native.FullName
+            } finally { Pop-Location }
+          }
+          Copy-Item -LiteralPath Lang -Destination $native.FullName -Recurse
+          Copy-Item -LiteralPath DOC/License.txt -Destination $native.FullName
+          $licenses = New-Item -ItemType Directory -Path "$native\Licenses"
+          Copy-Item -Path 'DOC/*License.txt' -Destination $licenses.FullName
+          Copy-Item -LiteralPath C/md4c/LICENSE.md -Destination "$licenses\MD4C.md"
+      - name: Package self-contained desktop app
+        shell: pwsh
+        run: |
+          $payload = "$env:RUNNER_TEMP\originium-payload"
+          ./Desktop/Originium/Publish.ps1 -NativeDirectory "$env:RUNNER_TEMP\originium-native" -OutputDirectory $payload -SelfContained
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path -LiteralPath $compiler)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Could not install Inno Setup.' }
+          }
+          & $compiler "/DPayloadDir=$payload" "/O$env:RUNNER_TEMP\originium-release" Desktop/Originium/Setup.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
+      - name: Smoke-test installation and archive round trip
+        shell: pwsh
+        run: |
+          $setup = Get-Item "$env:RUNNER_TEMP\originium-release\*-Setup.exe"
+          $process = Start-Process -FilePath $setup.FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Installer exited with $($process.ExitCode)." }
+          $app = "$env:LOCALAPPDATA\Programs\Originium"
+          $cli = Join-Path $app 'Originium.CLI.exe'
+          $runtime = Get-Content -LiteralPath "$app\Originium.runtimeconfig.json" -Raw | ConvertFrom-Json
+          if (!$runtime.runtimeOptions.includedFrameworks -or !(Test-Path -LiteralPath "$app\Originium.exe")) {
+            throw 'Installed desktop app is missing its self-contained runtime.'
+          }
+          $test = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\originium-smoke"
+          Push-Location $test.FullName
+          try {
+            Set-Content -LiteralPath input.txt -Value 'Originium archive smoke test'
+            & $cli a sample.7z input.txt
+            if ($LASTEXITCODE -ne 0) { throw 'Archive creation failed.' }
+            & $cli x sample.7z -oextracted
+            if ($LASTEXITCODE -ne 0) { throw 'Archive extraction failed.' }
+            if ((Get-FileHash input.txt).Hash -ne (Get-FileHash extracted/input.txt).Hash) { throw 'Extracted file differs.' }
+          } finally { Pop-Location }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Originium-Windows-x64-Setup
+          path: ${{ runner.temp }}/originium-release/*-Setup.exe
+          if-no-files-found: error
+          compression-level: 0

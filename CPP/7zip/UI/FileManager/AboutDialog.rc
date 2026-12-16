@@ -3,24 +3,55 @@
 #include "../../MyVersion.h"
 
 #define xc 144
+#if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+#define yc 75
+#undef footerMargin
+#define footerMargin 4
+#undef bys
+#define bys 15
+#else
 #define yc 144
-
 #define y 93
+#endif
 
+#ifdef PAWZIP_GUI
+IDI_LOGO ICON "../../UI/FileManager/Originium.ico"
+#else
 IDI_LOGO ICON "../../UI/FileManager/7zipLogo.ico"
+#endif
 
 #ifndef SS_REALSIZEIMAGE
 #define SS_REALSIZEIMAGE 0x800
 #endif
 
 IDD_ABOUT DIALOG 0, 0, xs, ys  MY_MODAL_DIALOG_STYLE  MY_FONT
+#ifdef PAWZIP_GUI
+CAPTION "About Originium"
+#else
 CAPTION "About 7-Zip"
+#endif
 {
   DEFPUSHBUTTON  "OK", IDOK, bx1, by, bxs, bys
+#ifdef PAWZIP_GUI
+  PUSHBUTTON  "Engine homepage", IDB_ABOUT_HOMEPAGE, bx2, by, bxs, bys
+#else
   PUSHBUTTON  "www.7-zip.org", IDB_ABOUT_HOMEPAGE, bx2, by, bxs, bys
+#endif
+#if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+  CONTROL "", IDC_ABOUT_LOGO, "Static", SS_OWNERDRAW, m, 8, 22, 23
+  LTEXT  "", IDT_ABOUT_VERSION, (m + 30), 8, (xc - 30), 12
+  LTEXT  "", IDT_ABOUT_DATE, (m + 30), 22, (xc - 30), 10
+  LTEXT  MY_COPYRIGHT, -1, m, 37, xc, 11
+  LTEXT  "Originium is free software", IDT_ABOUT_INFO, m, 50, xc, 11
+#else
   ICON   IDI_LOGO, -1, m, m, 32, 32, SS_REALSIZEIMAGE
   LTEXT  "", IDT_ABOUT_VERSION, m, 54, xc, 8
   LTEXT  "", IDT_ABOUT_DATE, m, 67, xc, 8
   LTEXT  MY_COPYRIGHT, -1, m, 80, xc, 8
+#ifdef PAWZIP_GUI
+  LTEXT  "Originium is free software", IDT_ABOUT_INFO, m, y, xc, (by - y - 1)
+#else
   LTEXT  "7-Zip is free software", IDT_ABOUT_INFO, m, y, xc, (by - y - 1)
+#endif
+#endif
 }

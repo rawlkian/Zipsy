@@ -7,6 +7,7 @@
 #include "../../../Common/MyString.h"
 
 UString NumberToString(UInt64 number);
+UString FormatWorkspaceBytes(UInt64 bytes);
 
 UString MyFormatNew(const UString &format, const UString &argument);
 UString MyFormatNew(UINT resourceID, const UString &argument);

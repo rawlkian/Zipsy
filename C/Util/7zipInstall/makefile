@@ -1,4 +1,4 @@
-PROG = 7zipInstall.exe
+PROG = Originium.Setup.exe
 MY_FIXED = 1
 
 !IFDEF Z7_64BIT_INSTALLER

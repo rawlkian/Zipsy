@@ -1,12 +1,17 @@
 // MenuPage.cpp
 
 #include "StdAfx.h"
+#include "../Common/ProductName.h"
 
 #include "../Common/ZipRegistry.h"
 
 #include "../../../Windows/DLL.h"
 #include "../../../Windows/ErrorMsg.h"
 #include "../../../Windows/FileFind.h"
+
+#ifndef UNDER_CE
+#include <shlobj.h>
+#endif
 
 #include "../Explorer/ContextMenuFlags.h"
 #include "../Explorer/RegistryContextMenu.h"
@@ -52,6 +57,9 @@ static const CContextMenuItem kMenuItems[] =
   { IDS_CONTEXT_OPEN, kOpenAs },
   { IDS_CONTEXT_EXTRACT, kExtract },
   { IDS_CONTEXT_EXTRACT_HERE, kExtractHere },
+  #ifndef UNDER_CE
+  { IDS_CONTEXT_EXTRACT_SMART, kExtractSmart },
+  #endif
   { IDS_CONTEXT_EXTRACT_TO, kExtractTo },
 
   { IDS_CONTEXT_TEST, kTest },
@@ -159,11 +167,11 @@ bool CMenuPage::OnInit()
 
     FString &path = dll.Path;
     path = prefix;
-    path += (d == 0 ? "7-zip.dll" :
+    path += (d == 0 ? Z7_SHELL_DLL :
         #ifdef _WIN64
-          "7-zip32.dll"
+          Z7_SHELL32_DLL
         #else
-          "7-zip64.dll"
+          Z7_SHELL64_DLL
         #endif
         );
 
@@ -242,7 +250,11 @@ bool CMenuPage::OnInit()
     if (menuItem.Flag == kCRC)
       s = "CRC SHA";
     else if (menuItem.Flag == kCRC_Cascaded)
+      #ifdef PAWZIP_GUI
+      s = "Originium > CRC SHA";
+      #else
       s = "7-Zip > CRC SHA";
+      #endif
     if (menuItem.Flag == kOpenAs
         || menuItem.Flag == kCRC
         || menuItem.Flag == kCRC_Cascaded)
@@ -290,7 +302,7 @@ bool CMenuPage::OnInit()
 
 static void ShowMenuErrorMessage(const wchar_t *m, HWND hwnd)
 {
-  MessageBoxW(hwnd, m, L"7-Zip", MB_ICONERROR);
+  MessageBoxW(hwnd, m, Z7_UI_PRODUCT_NAME_W, MB_ICONERROR);
 }
 
 #endif
@@ -313,6 +325,7 @@ LONG CMenuPage::OnApply()
       dll.prevValue = CheckContextMenuHandler(fs2us(dll.Path), dll.wow);
       CheckButton(dll.ctrl, dll.prevValue);
       dll.wasChanged = false;
+      SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, NULL, NULL);
     }
   }
 
@@ -341,7 +354,7 @@ LONG CMenuPage::OnApply()
       ci.WriteZone = (UInt32)(Int32)zoneIndex;
     }
 
-    ci.Flags = 0;
+    ci.Flags = kHasExtractSmartPreference;
     
     for (unsigned i = 0; i < Z7_ARRAY_SIZE(kMenuItems); i++)
       if (_listView.GetCheckState(i))

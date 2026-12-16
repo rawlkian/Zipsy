@@ -224,7 +224,17 @@ CCOMPL_USE  = $(CCOMPL_USE) -FI Precomp.h
 CCOMPLB_USE = $(CCOMPLB_USE) -FI Precomp.h
 !ENDIF
 
-all: $(PROGPATH)
+!IFDEF PAWZIP_LANG_SOURCE
+PAWZIP_LANG_TARGET = $O\Lang\zh-cn.txt
+!ENDIF
+
+all: $(PROGPATH) $(PAWZIP_LANG_TARGET)
+
+!IFDEF PAWZIP_LANG_SOURCE
+$(PAWZIP_LANG_TARGET): "$(PAWZIP_LANG_SOURCE)"
+	if not exist "$O\Lang" mkdir "$O\Lang"
+	copy /Y "$(PAWZIP_LANG_SOURCE)" "$(PAWZIP_LANG_TARGET)" >nul
+!ENDIF
 
 clean:
 	-del /Q $(PROGPATH) $O\*.exe $O\*.dll $O\*.obj $O\*.lib $O\*.exp $O\*.res $O\*.pch $O\*.asm

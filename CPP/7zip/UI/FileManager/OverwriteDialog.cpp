@@ -235,6 +235,23 @@ bool COverwriteDialog::OnInit()
   LangSetWindowText(*this, IDD_OVERWRITE);
   LangSetDlgItems(*this, kLangIDs, Z7_ARRAY_SIZE(kLangIDs));
   #endif
+  #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+  const bool chinese = g_LangID.IsPrefixedBy(L"zh-");
+  if (chinese || g_LangID.IsEmpty() || g_LangID.IsPrefixedBy(L"en"))
+  {
+    SetText(chinese ? L"同名文件" : L"File already exists");
+    SetItemText(IDT_OVERWRITE_HEADER, chinese ? L"目标文件夹中已有同名文件。" : L"The destination already contains a file with this name.");
+    SetItemText(IDT_OVERWRITE_QUESTION_BEGIN, chinese ? L"目标中的文件" : L"Existing file");
+    SetItemText(IDT_OVERWRITE_QUESTION_END, chinese ? L"正在解压或复制的文件" : L"Incoming file");
+    SetItemText(IDYES, chinese ? L"替换(&Y)" : L"&Replace");
+    SetItemText(IDB_YES_TO_ALL, chinese ? L"全部替换(&A)" : L"Replace &all");
+    SetItemText(IDB_AUTO_RENAME, chinese ? L"保留两者(&R)" : L"Keep &both");
+    SetItemText(IDNO, chinese ? L"跳过(&N)" : L"&Skip");
+    SetItemText(IDB_NO_TO_ALL, chinese ? L"全部跳过(&L)" : L"Skip a&ll");
+  }
+  ::SetPropW(GetItem(IDYES), L"PawzipDangerText", (HANDLE)1);
+  ::SetPropW(GetItem(IDB_YES_TO_ALL), L"PawzipDangerText", (HANDLE)1);
+  #endif
   SetFileInfoControl(OldFileInfo,
       IDT_OVERWRITE_OLD_FILE_SIZE_TIME,
       IDI_OVERWRITE_OLD_FILE,

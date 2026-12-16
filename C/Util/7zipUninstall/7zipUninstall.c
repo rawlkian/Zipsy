@@ -1,4 +1,4 @@
-/* 7zipUninstall.c - 7-Zip Uninstaller
+/* 7zipUninstall.c - Originium Uninstaller
 : Igor Pavlov : Public domain */
 
 #include "Precomp.h"
@@ -42,7 +42,7 @@ typedef enum {
 #define wcslen (size_t)lstrlenW
 #define wcscpy lstrcpyW
 
-// static LPCWSTR const k_7zip = L"7-Zip";
+// static LPCWSTR const k_7zip = L"Originium";
 
 // #define Z7_64BIT_INSTALLER 1
 
@@ -50,7 +50,7 @@ typedef enum {
   #define Z7_64BIT_INSTALLER 1
 #endif
 
-#define k_7zip_with_Ver_base L"7-Zip " LLL(MY_VERSION)
+#define k_7zip_with_Ver_base L"Originium " LLL(MY_VERSION)
 
 #ifdef Z7_64BIT_INSTALLER
 
@@ -60,7 +60,9 @@ typedef enum {
     #define k_Postfix  L" (arm64)"
   #else
     #define k_Postfix  L" (x64)"
-    #define USE_7ZIP_32_DLL
+    #ifdef PAWZIP_INCLUDE_X86_SHELL
+      #define USE_7ZIP_32_DLL
+    #endif
   #endif
 #else
   #if defined(_M_ARM64) || defined(_M_ARM)
@@ -75,7 +77,7 @@ typedef enum {
 
 static LPCWSTR const k_7zip_with_Ver_Uninstall = k_7zip_with_Ver L" Uninstall";
 
-static LPCWSTR const k_Reg_Software_7zip = L"Software\\7-Zip";
+static LPCWSTR const k_Reg_Software_7zip = L"Software\\Pawzip";
 
 static LPCWSTR const k_Reg_Path = L"Path";
  
@@ -101,7 +103,7 @@ static LPCWSTR const k_Reg_Path32 = L"Path"
 #endif
 #endif
 
-#define k_7zip_CLSID L"{23170F69-40C1-278A-1000-000100020000}"
+#define k_7zip_CLSID L"{B5BA339B-4C3C-4A36-B46A-829F5BC30986}"
 
 static LPCWSTR const k_Reg_CLSID_7zip = L"CLSID\\" k_7zip_CLSID;
 static LPCWSTR const k_Reg_CLSID_7zip_Inproc = L"CLSID\\" k_7zip_CLSID L"\\InprocServer32";
@@ -142,7 +144,7 @@ static WCHAR tempPath[MAX_PATH * 2 + 40];
 static WCHAR cmdLine[MAX_PATH * 3 + 40];
 static WCHAR copyPath[MAX_PATH * 2 + 40];
 
-static LPCWSTR const kUninstallExe = L"Uninstall.exe";
+static LPCWSTR const kUninstallExe = L"Originium.Uninstall.exe";
 
 #define MAKE_CHAR_UPPER(c) ((((c) >= 'a' && (c) <= 'z') ? (c) - 0x20 : (c)))
 
@@ -394,7 +396,7 @@ static void SetShellProgramsGroup(HWND hwndOwner)
       continue;
 
     NormalizePrefix(link);
-    CatAscii(link, "7-Zip\\");
+    CatAscii(link, "Originium\\");
     
     {
       const size_t baseLen = wcslen(link);
@@ -404,11 +406,11 @@ static void SetShellProgramsGroup(HWND hwndOwner)
       for (k = 0; k < 2; k++)
       {
         CpyAscii(link + baseLen, k == 0 ?
-            "7-Zip File Manager.lnk" :
-            "7-Zip Help.lnk");
+            "Originium File Manager.lnk" :
+            "Originium Help.lnk");
         wcscpy(destPath, path);
         CatAscii(destPath, k == 0 ?
-            "7zFM.exe" :
+            "Originium.exe" :
             "7-zip.chm");
         
         if (CreateShellLink(link, destPath) == S_OK)
@@ -441,9 +443,9 @@ static LPCSTR const k_ShellEx_Items[] =
 
 static LPCWSTR const k_Shell_Approved = L"Software\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Approved";
 
-static LPCWSTR const k_AppPaths_7zFm = L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\7zFM.exe";
+static LPCWSTR const k_AppPaths_7zFm = L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\Originium.exe";
 #define k_REG_Uninstall L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\"
-static LPCWSTR const k_Uninstall_7zip = k_REG_Uninstall L"7-Zip";
+static LPCWSTR const k_Uninstall_7zip = k_REG_Uninstall L"Pawzip";
 
 
 static void RemoveQuotes(WCHAR *s)
@@ -470,7 +472,7 @@ static void WriteCLSID(void)
   
   if (MyRegistry_QueryString2(HKEY_CLASSES_ROOT, k_Reg_CLSID_7zip_Inproc, NULL, s))
   {
-    if (AreEqual_Path_PrefixName(s, path, L"7-zip.dll"))
+    if (AreEqual_Path_PrefixName(s, path, L"Originium.Shell.dll"))
     {
       {
         const LONG res = MyRegistry_DeleteKey(HKEY_CLASSES_ROOT, k_Reg_CLSID_7zip_Inproc);
@@ -484,7 +486,7 @@ static void WriteCLSID(void)
         {
           WCHAR destPath[MAX_PATH];
           CpyAscii(destPath, k_ShellEx_Items[i]);
-          CatAscii(destPath, "\\7-Zip");
+          CatAscii(destPath, "\\Originium");
           
           MyRegistry_DeleteKey(HKEY_CLASSES_ROOT, destPath);
         }
@@ -507,7 +509,7 @@ static void WriteCLSID(void)
   
   if (MyRegistry_QueryString2_32(HKEY_CLASSES_ROOT, k_Reg_CLSID_7zip_Inproc, NULL, s))
   {
-    if (AreEqual_Path_PrefixName(s, path, L"7-zip32.dll"))
+    if (AreEqual_Path_PrefixName(s, path, L"Originium.Shell32.dll"))
     {
       {
         const LONG res = MyRegistry_DeleteKey_32(HKEY_CLASSES_ROOT, k_Reg_CLSID_7zip_Inproc);
@@ -521,7 +523,7 @@ static void WriteCLSID(void)
         {
           WCHAR destPath[MAX_PATH];
           CpyAscii(destPath, k_ShellEx_Items[i]);
-          CatAscii(destPath, "\\7-Zip");
+          CatAscii(destPath, "\\Originium");
           
           MyRegistry_DeleteKey_32(HKEY_CLASSES_ROOT, destPath);
         }
@@ -545,7 +547,7 @@ static void WriteCLSID(void)
   if (MyRegistry_QueryString2(HKEY_LOCAL_MACHINE, k_AppPaths_7zFm, NULL, s))
   {
     // RemoveQuotes(s);
-    if (AreEqual_Path_PrefixName(s, path, L"7zFM.exe"))
+    if (AreEqual_Path_PrefixName(s, path, L"Originium.exe"))
       MyRegistry_DeleteKey(HKEY_LOCAL_MACHINE, k_AppPaths_7zFm);
   }
 
@@ -681,7 +683,7 @@ static BOOL RemoveDir(void)
   #define NUM_EXTRA_FILES_64BIT 0
 #endif
 
-#define NUM_FILES (NUM_LANG_TXT_FILES + 1 + 13 + NUM_EXTRA_FILES_64BIT)
+#define NUM_FILES (NUM_LANG_TXT_FILES + 1 + 14 + NUM_EXTRA_FILES_64BIT)
 
 static const char * const k_Names =
   "af an ar ast az ba be bg bn br ca co cs cy da de el eo es et eu ext"
@@ -693,18 +695,21 @@ static const char * const k_Names =
   " History.txt"
   " License.txt"
   " readme.txt"
+  " InterLicense.txt"
+  " FluentSystemIconsLicense.txt"
   " 7-zip.chm"
   " 7z.sfx"
   " 7zCon.sfx"
-  " 7z.exe"
-  " 7zG.exe"
+  " Originium.CLI.exe"
+  " Originium.GUI.exe"
   " 7z.dll"
-  " 7zFM.exe"
+  " libwinpthread-1.dll"
+  " Originium.exe"
   #ifdef USE_7ZIP_32_DLL
-  " 7-zip32.dll"
+  " Originium.Shell32.dll"
   #endif
-  " 7-zip.dll"
-  " Uninstall.exe";
+  " Originium.Shell.dll"
+  " Originium.Uninstall.exe";
 
 
 
@@ -1106,7 +1111,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
       if (tempPath[0] != 0)
       {
         wcscpy(copyPath, tempPath);
-        CatAscii(copyPath, "Uninst.exe"); // we need not "Uninstall.exe" here
+        CatAscii(copyPath, "Originium.Uninstall.exe");
         
         if (CopyFileW(modulePath, copyPath, TRUE))
         {

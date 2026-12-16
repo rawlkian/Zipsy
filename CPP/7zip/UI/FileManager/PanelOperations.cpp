@@ -1,6 +1,7 @@
 // PanelOperations.cpp
 
 #include "StdAfx.h"
+#include "../Common/ProductName.h"
 
 #include "../../../Common/DynamicBuffer.h"
 #include "../../../Common/StringConvert.h"
@@ -26,6 +27,267 @@ using namespace NName;
 
 #ifndef _UNICODE
 extern bool g_IsNT;
+#endif
+
+#ifndef UNDER_CE
+static bool SameArchiveVersion(const BY_HANDLE_FILE_INFORMATION &a, const BY_HANDLE_FILE_INFORMATION &b)
+{
+  return a.dwVolumeSerialNumber == b.dwVolumeSerialNumber
+      && a.nFileIndexHigh == b.nFileIndexHigh && a.nFileIndexLow == b.nFileIndexLow
+      && a.nFileSizeHigh == b.nFileSizeHigh && a.nFileSizeLow == b.nFileSizeLow
+      && ::CompareFileTime(&a.ftLastWriteTime, &b.ftLastWriteTime) == 0;
+}
+
+CArchiveUndoCapture::CArchiveUndoCapture(CPanel &panel, bool enabled): _panel(panel)
+{
+  if (!enabled || !panel.IsArcFolder() || panel._parentFolders.Size() != 1)
+    return;
+  const UString path = fs2us(panel._parentFolders[0].FilePath);
+  if (path.IsEmpty())
+    return;
+  const HANDLE sourceHandle = ::CreateFileW(path, GENERIC_READ, FILE_SHARE_READ,
+      NULL, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+  if (sourceHandle == INVALID_HANDLE_VALUE)
+    return;
+  CHandle source;
+  source.Attach(sourceHandle);
+  const UInt32 maxUndoBytes = 128u << 20;
+  if (!::GetFileInformationByHandle(source, &_before) || _before.nFileSizeHigh || _before.nFileSizeLow > maxUndoBytes
+      || (_before.dwFileAttributes & (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_REPARSE_POINT)))
+    return;
+
+  std::unique_ptr<CArchiveUndo> candidate(new CArchiveUndo);
+  NIO::COutFile reservation;
+  if (!candidate->Snapshot.CreateRandomInTempFolder(FTEXT("PawzipUndo"), &reservation) || !reservation.Close()
+      || !::CopyFileW(path, fs2us(candidate->Snapshot.GetPath()), FALSE))
+    return;
+  candidate->Path = path;
+  _backup.reset(candidate.release());
+}
+
+void CArchiveUndoCapture::Commit(HRESULT result)
+{
+  if (result != S_OK || !_backup.get()
+      || !NIO::CFileBase::GetFileInformation(us2fs(_backup->Path), &_backup->Version)
+      || SameArchiveVersion(_before, _backup->Version))
+    return;
+  _panel.ArchiveUndo.reset(_backup.release());
+}
+
+void CPanel::UndoArchiveEdit()
+{
+  CDisableTimerProcessing disableTimerProcessing(*this);
+  const CArchiveUndo *undo = ArchiveUndo.get();
+  const bool chinese = g_LangID.IsPrefixedBy(L"zh-");
+  if (!undo || _parentFolders.Size() != 1
+      || !undo->Path.IsEqualTo_NoCase(fs2us(_parentFolders[0].FilePath)))
+  {
+    MessageBox_Error(chinese ? L"当前压缩包没有可撤销的编辑。" : L"No edit can be undone in this archive.");
+    return;
+  }
+  const HANDLE archiveHandle = ::CreateFileW(undo->Path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE,
+      NULL, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+  CHandle guard;
+  if (archiveHandle != INVALID_HANDLE_VALUE)
+    guard.Attach(archiveHandle);
+  BY_HANDLE_FILE_INFORMATION version;
+  if (!guard.IsCreated() || !::GetFileInformationByHandle(guard, &version)
+      || !SameArchiveVersion(version, undo->Version))
+  {
+    MessageBox_Error(chinese ? L"压缩包已被其他操作修改，无法撤销。" :
+        L"The archive has changed since the edit. Undo is unavailable.");
+    return;
+  }
+
+  const UString root = undo->Path;
+  const FString prefix = us2fs(root.Left((unsigned)(root.ReverseFind_PathSepar() + 1)) + L".pawzip-undo-");
+  NDir::CTempFile staging;
+  NIO::COutFile reservation;
+  if (!staging.Create(prefix, &reservation) || !reservation.Close()
+      || !::CopyFileW(fs2us(undo->Snapshot.GetPath()), fs2us(staging.GetPath()), FALSE))
+  {
+    MessageBox_Error_HRESULT(HRESULT_FROM_WIN32(::GetLastError()));
+    return;
+  }
+  const UString previousFolder = _currentFolderPrefix;
+  CloseOpenFolders();
+  const bool replaced = ::ReplaceFileW(root, fs2us(staging.GetPath()), NULL, 0, NULL, NULL) != FALSE;
+  const DWORD error = replaced ? 0 : ::GetLastError();
+  guard.Close();
+
+  if (replaced)
+    ArchiveUndo.reset();
+  if (BindToPathAndRefresh(previousFolder) != S_OK)
+    BindToPathAndRefresh(root);
+  if (error)
+    MessageBox_Error_HRESULT(HRESULT_FROM_WIN32(error));
+}
+
+static UString ArchiveFolderAt(const UString &archive, const UString &other, const UString &folder)
+{
+  if (folder.Len() >= archive.Len()
+      && ::CompareStringOrdinal(folder, (int)archive.Len(), archive, (int)archive.Len(), TRUE) == CSTR_EQUAL)
+    return other + UString(folder.Ptr(archive.Len()));
+  return other;
+}
+
+void CPanel::StartArchiveEdit()
+{
+  const bool chinese = g_LangID.IsPrefixedBy(L"zh-");
+  if (ArchiveEdit)
+  {
+    const HRESULT result = BindToPathAndRefresh(ArchiveEdit->Working);
+    if (result != S_OK && result != E_ABORT)
+      MessageBox_Error_HRESULT(result);
+    return;
+  }
+
+  if (!IsArcFolder() || _parentFolders.Size() != 1 || !DoesItSupportOperations()
+      || IsThereReadOnlyFolder() || _parentFolders[0].FilePath.IsEmpty())
+  {
+    MessageBox_Error(chinese ? L"请先打开可编辑的顶层压缩包。" : L"Open a writable top-level archive first.");
+    return;
+  }
+
+  CDisableTimerProcessing disableTimerProcessing(*this);
+  std::unique_ptr<CArchiveEditSession> session(new CArchiveEditSession);
+  session->Original = fs2us(_parentFolders[0].FilePath);
+  const HANDLE source = ::CreateFileW(session->Original, GENERIC_READ, FILE_SHARE_READ,
+      NULL, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+  CHandle guard;
+  if (source != INVALID_HANDLE_VALUE)
+    guard.Attach(source);
+  if (!guard.IsCreated() || !::GetFileInformationByHandle(guard, &session->OriginalVersion)
+      || (session->OriginalVersion.dwFileAttributes & (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_REPARSE_POINT)))
+  {
+    MessageBox_Error(chinese ? L"无法读取可编辑的原压缩包。" : L"The original archive could not be opened for editing.");
+    return;
+  }
+
+  if (!session->Directory.Create(FTEXT("PawzipEdit")))
+  {
+    MessageBox_Error_HRESULT(HRESULT_FROM_WIN32(::GetLastError()));
+    return;
+  }
+  session->Working = fs2us(session->Directory.GetPath());
+  session->Working.Add_PathSepar();
+  session->Working += session->Original.Ptr((unsigned)(session->Original.ReverseFind_PathSepar() + 1));
+  if (!::CopyFileW(session->Original, session->Working, TRUE)
+      || !NIO::CFileBase::GetFileInformation(us2fs(session->Working), &session->WorkingVersion))
+  {
+    MessageBox_Error_HRESULT(HRESULT_FROM_WIN32(::GetLastError()));
+    return;
+  }
+  guard.Close();
+
+  const UString previous = _currentFolderPrefix;
+  const UString workingFolder = ArchiveFolderAt(session->Original, session->Working, previous);
+  const HRESULT result = BindToPathAndRefresh(workingFolder);
+  if (result != S_OK || _parentFolders.IsEmpty()
+      || !session->Working.IsEqualTo_NoCase(fs2us(_parentFolders[0].FilePath)))
+  {
+    BindToPathAndRefresh(previous);
+    if (result != E_ABORT)
+      MessageBox_Error(chinese ? L"无法打开用于编辑的副本。" : L"The working copy could not be opened.");
+    return;
+  }
+  ArchiveEdit.reset(session.release());
+}
+
+bool CPanel::ArchiveEditChanged() const
+{
+  if (!ArchiveEdit)
+    return false;
+  if (!_parentFolders.IsEmpty() && ArchiveEdit->Working.IsEqualTo_NoCase(fs2us(_parentFolders[0].FilePath)))
+  {
+    for (unsigned i = 1; i < _parentFolders.Size(); ++i)
+    {
+      const CFolderLink &nested = _parentFolders[i];
+      NFind::CFileInfo info;
+      if (!nested.FilePath.IsEmpty() && info.Find(nested.FilePath) && nested.WasChanged_from_FolderLink(info))
+        return true;
+    }
+  }
+  BY_HANDLE_FILE_INFORMATION version;
+  return !NIO::CFileBase::GetFileInformation(us2fs(ArchiveEdit->Working), &version)
+      || !SameArchiveVersion(version, ArchiveEdit->WorkingVersion);
+}
+
+bool CPanel::FinishArchiveEdit(bool save)
+{
+  if (!ArchiveEdit)
+    return true;
+
+  CDisableTimerProcessing disableTimerProcessing(*this);
+  const CArchiveEditSession &session = *ArchiveEdit;
+  const bool workingOpen = !_parentFolders.IsEmpty()
+      && session.Working.IsEqualTo_NoCase(fs2us(_parentFolders[0].FilePath));
+  const UString previousFolder = _currentFolderPrefix;
+  if (save && workingOpen && _parentFolders.Size() > 1)
+  {
+    while (_parentFolders.Size() > 1)
+      CloseOneLevel();
+    RefreshListCtrl();
+  }
+  if (save && ArchiveEditChanged())
+  {
+    CHandle original;
+    const HANDLE source = ::CreateFileW(session.Original, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE,
+        NULL, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+    if (source != INVALID_HANDLE_VALUE)
+      original.Attach(source);
+    BY_HANDLE_FILE_INFORMATION version;
+    if (!original.IsCreated() || !::GetFileInformationByHandle(original, &version)
+        || !SameArchiveVersion(version, session.OriginalVersion))
+    {
+      MessageBox_Error(g_LangID.IsPrefixedBy(L"zh-") ? L"原压缩包已更改，无法保存编辑副本。"
+          : L"The original archive has changed. The working copy could not be saved.");
+      return false;
+    }
+    CHandle working;
+    const HANDLE snapshot = ::CreateFileW(session.Working, GENERIC_READ, FILE_SHARE_READ,
+        NULL, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+    if (snapshot == INVALID_HANDLE_VALUE)
+    {
+      MessageBox_Error_HRESULT(HRESULT_FROM_WIN32(::GetLastError()));
+      return false;
+    }
+    working.Attach(snapshot);
+    const FString prefix = us2fs(session.Original.Left((unsigned)(session.Original.ReverseFind_PathSepar() + 1))
+        + L".pawzip-save-");
+    NDir::CTempFile staging;
+    NIO::COutFile reservation;
+    if (!staging.Create(prefix, &reservation) || !reservation.Close()
+        || !::CopyFileW(session.Working, fs2us(staging.GetPath()), FALSE)
+        || !::ReplaceFileW(session.Original, fs2us(staging.GetPath()), NULL, 0, NULL, NULL))
+    {
+      MessageBox_Error_HRESULT(HRESULT_FROM_WIN32(::GetLastError()));
+      return false;
+    }
+  }
+  if (workingOpen)
+  {
+    const UString root = session.Original;
+    const UString target = ArchiveFolderAt(session.Working, root, previousFolder);
+    CloseOpenFolders(false);
+    if (BindToPathAndRefresh(target) != S_OK)
+      BindToPathAndRefresh(root);
+  }
+  else if (IsFSFolder())
+  {
+    UString workingDirectory = fs2us(session.Directory.GetPath());
+    NormalizeDirPathPrefix(workingDirectory);
+    const UString path = GetFsPath();
+    if (path.Len() >= workingDirectory.Len()
+        && ::CompareStringOrdinal(path, (int)workingDirectory.Len(), workingDirectory,
+            (int)workingDirectory.Len(), TRUE) == CSTR_EQUAL)
+      BindToPathAndRefresh(session.Original);
+  }
+  if (ArchiveUndo && ArchiveUndo->Path.IsEqualTo_NoCase(session.Working))
+    ArchiveUndo.reset();
+  ArchiveEdit.reset();
+  return true;
+}
 #endif
 
 enum EFolderOpType
@@ -88,10 +350,16 @@ HRESULT CThreadFolderOperations::DoOperation(CPanel &panel, const UString &progr
   }
 
   MainWindow = panel._mainWindow; // panel.GetParent()
-  MainTitle = "7-Zip"; // LangString(IDS_APP_TITLE);
+  MainTitle = Z7_UI_PRODUCT_NAME; // LangString(IDS_APP_TITLE);
   MainAddTitle = progressTitle + L' ';
 
+  #ifndef UNDER_CE
+  CArchiveUndoCapture undo(panel);
+  #endif
   RINOK(Create(progressTitle, MainWindow))
+  #ifndef UNDER_CE
+  undo.Commit(Result);
+  #endif
   return Result;
 }
 

@@ -1,6 +1,8 @@
+#include "../Common/ProductName.h"
+#define MY_PRODUCT_NAME Z7_UI_PRODUCT_NAME
 #include "../../MyVersionInfo.rc"
 
-MY_VERSION_INFO_APP("7-Zip Console" , "7z")
+MY_VERSION_INFO_APP(Z7_UI_PRODUCT_NAME " Console", Z7_CLI_STEM)
 
 #ifndef UNDER_CE
 1  24  MOVEABLE PURE   "Console.manifest"

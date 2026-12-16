@@ -1,6 +1,7 @@
 // LinkDialog.cpp
 
 #include "StdAfx.h"
+#include "../Common/ProductName.h"
 
 #include "../../../Windows/ErrorMsg.h"
 #include "../../../Windows/FileDir.h"
@@ -249,7 +250,7 @@ void CLinkDialog::OnButton_SetPath(bool to)
 
 void CLinkDialog::ShowError(const wchar_t *s)
 {
-  ::MessageBoxW(*this, s, L"7-Zip", MB_ICONERROR);
+  ::MessageBoxW(*this, s, Z7_UI_PRODUCT_NAME_W, MB_ICONERROR);
 }
 
 void CLinkDialog::ShowLastErrorMessage()

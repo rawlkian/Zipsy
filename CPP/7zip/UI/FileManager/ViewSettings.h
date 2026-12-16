@@ -81,6 +81,14 @@ struct CWindowInfo
 
 void SaveToolbarsMask(UInt32 toolbarMask);
 UInt32 ReadToolbarsMask();
+#ifndef UNDER_CE
+unsigned GetPawzipOpenAction();
+bool SetPawzipOpenAction(DWORD action);
+bool IsPawzipCompactMode();
+bool IsPawzipFileBoxMode();
+bool ReadNavigationSidebar();
+void SaveNavigationSidebar(bool visible);
+#endif
 
 const UInt32 kListMode_Report = 3;
 

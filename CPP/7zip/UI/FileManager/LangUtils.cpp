@@ -46,13 +46,24 @@ void LoadLangOneTime()
   ReloadLang();
 }
 
+static void BrandDisplayText(UString &text)
+{
+  #ifdef PAWZIP_GUI
+  text.Replace(L"7-Zip", L"Originium");
+  #else
+  UNUSED_VAR(text)
+  #endif
+}
+
 void LangSetDlgItemText(HWND dialog, UInt32 controlID, UInt32 langID)
 {
   const wchar_t *s = g_Lang.Get(langID);
   if (s)
   {
     CWindow window(GetDlgItem(dialog, (int)controlID));
-    window.SetText(s);
+    UString text(s);
+    BrandDisplayText(text);
+    window.SetText(text);
   }
 }
 
@@ -104,6 +115,7 @@ void LangSetDlgItems_Colon(HWND dialog, const UInt32 *ids, unsigned numItems)
     {
       CWindow window(GetDlgItem(dialog, (int)id));
       UString s2 = s;
+      BrandDisplayText(s2);
       s2.Add_Colon();
       window.SetText(s2);
     }
@@ -120,6 +132,7 @@ void LangSetDlgItems_RemoveColon(HWND dialog, const UInt32 *ids, unsigned numIte
     {
       CWindow window(GetDlgItem(dialog, (int)id));
       UString s2 = s;
+      BrandDisplayText(s2);
       if (!s2.IsEmpty() && s2.Back() == ':')
         s2.DeleteBack();
       window.SetText(s2);
@@ -131,15 +144,18 @@ void LangSetWindowText(HWND window, UInt32 langID)
 {
   const wchar_t *s = g_Lang.Get(langID);
   if (s)
-    MySetWindowText(window, s);
+  {
+    UString text(s);
+    BrandDisplayText(text);
+    MySetWindowText(window, text);
+  }
 }
 
 UString LangString(UInt32 langID)
 {
-  const wchar_t *s = g_Lang.Get(langID);
-  if (s)
-    return s;
-  return MyLoadString(langID);
+  UString text;
+  LangString(langID, text);
+  return text;
 }
 
 void AddLangString(UString &s, UInt32 langID)
@@ -153,9 +169,10 @@ void LangString(UInt32 langID, UString &dest)
   if (s)
   {
     dest = s;
-    return;
   }
-  MyLoadString(langID, dest);
+  else
+    MyLoadString(langID, dest);
+  BrandDisplayText(dest);
 }
 
 void LangString_OnlyFromLangFile(UInt32 langID, UString &dest)
@@ -164,6 +181,7 @@ void LangString_OnlyFromLangFile(UInt32 langID, UString &dest)
   const wchar_t *s = g_Lang.Get(langID);
   if (s)
     dest = s;
+  BrandDisplayText(dest);
 }
 
 static const char * const kLangs =
@@ -249,10 +267,15 @@ void Lang_GetShortNames_for_DefaultLang(AStringVector &names, unsigned &subLang)
   // Region / Formats / Format:
   const LANGID userLang = GetUserDefaultLangID();
 
-  if (PRIMARYLANGID(sysLang) !=
-      PRIMARYLANGID(userLang))
+  LANGID langID = userLang;
+  #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+  const LANGID uiLang = ::GetUserDefaultUILanguage();
+  if (PRIMARYLANGID(uiLang) == LANG_CHINESE)
+    langID = uiLang;
+  else
+  #endif
+  if (PRIMARYLANGID(sysLang) != PRIMARYLANGID(userLang))
     return;
-  const LANGID langID = userLang;
 
   // const LANGID langID = MAKELANGID(0x1a, 1); // for debug
   

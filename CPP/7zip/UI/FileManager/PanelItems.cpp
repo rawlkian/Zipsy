@@ -15,6 +15,7 @@
 
 #include "resource.h"
 
+#include "../../../Windows/Control/PawzipStyle.h"
 #include "LangUtils.h"
 #include "Panel.h"
 #include "PropertyName.h"
@@ -22,7 +23,7 @@
 
 using namespace NWindows;
 
-static bool GetColumnVisible(PROPID propID, bool isFsFolder)
+static bool GetLegacyColumnVisible(PROPID propID, bool isFsFolder)
 {
   if (isFsFolder)
   {
@@ -41,13 +42,70 @@ static bool GetColumnVisible(PROPID propID, bool isFsFolder)
   return true;
 }
 
+static bool GetColumnVisible(PROPID propID, bool isFsFolder, bool isArchive)
+{
+  #ifndef UNDER_CE
+  if (isFsFolder || isArchive)
+    return propID == kpidName || propID == kpidSize
+        || (isArchive ? propID == kpidPackSize || propID == kpidCRC || propID == kWorkspaceCompressionRatio
+                      : propID == kpidPrefix || propID == kpidMTime);
+  #else
+  UNUSED_VAR(isArchive)
+  #endif
+  return GetLegacyColumnVisible(propID, isFsFolder);
+}
+
+#ifndef UNDER_CE
+static bool IsLegacyDefaultLayout(const CListViewInfo &saved, const CPropColumns &columns, bool isFsFolder)
+{
+  if (!saved.IsLoaded || saved.Columns.IsEmpty())
+    return false;
+
+  int order = -1;
+  bool hasVisibleColumn = false;
+  FOR_VECTOR (i, saved.Columns)
+  {
+    const CColumnInfo &item = saved.Columns[i];
+    const unsigned oldWidth = item.PropID == kpidName ? 160 : 100;
+    if (item.Width != oldWidth || item.IsVisible != GetLegacyColumnVisible(item.PropID, isFsFolder))
+      return false;
+    if (item.IsVisible)
+    {
+      const int index = columns.FindItem_for_PropID(item.PropID);
+      if (index >= 0)
+      {
+        if (index <= order)
+          return false;
+        order = index;
+        hasVisibleColumn = true;
+      }
+    }
+  }
+  return hasVisibleColumn;
+}
+#endif
+
 static unsigned GetColumnWidth(PROPID propID, VARTYPE /* varType */)
 {
+  #ifndef UNDER_CE
+  switch (propID)
+  {
+    case kpidName: return (unsigned)NPawzipStyle::Scale(220);
+    case kpidPrefix: return (unsigned)NPawzipStyle::Scale(180);
+    case kpidSize: return (unsigned)NPawzipStyle::Scale(100);
+    case kpidPackSize: return (unsigned)NPawzipStyle::Scale(115);
+    case kpidMTime:
+    case kpidCTime:
+    case kpidATime: return (unsigned)NPawzipStyle::Scale(150);
+  }
+  return (unsigned)NPawzipStyle::Scale(100);
+  #else
   switch (propID)
   {
     case kpidName: return 160;
   }
   return 100;
+  #endif
 }
 
 static int GetColumnAlign(PROPID propID, VARTYPE varType)
@@ -127,6 +185,7 @@ HRESULT CPanel::InitColumns()
   _columns.Clear();
 
   const bool isFsFolder = IsFSFolder() || IsAltStreamsFolder();
+  const bool isArchive = IsArcFolder();
 
   {
     UInt32 numProps;
@@ -151,8 +210,21 @@ HRESULT CPanel::InitColumns()
       prop.Type = varType;
       prop.ID = propID;
       prop.Name = GetNameOfProperty(propID, name);
+      #ifndef UNDER_CE
+      if (isArchive && propID == kpidCRC)
+        prop.Name = L"CRC32";
+      if (isArchive && g_LangID.IsPrefixedBy(L"zh-"))
+      {
+        if (propID == kpidSize)
+          prop.Name = L"原始大小";
+        if (propID == kpidPackSize)
+          prop.Name = L"压缩后";
+      }
+      else if (isArchive && (g_LangID.IsEmpty() || g_LangID.IsPrefixedBy(L"en")) && propID == kpidSize)
+        prop.Name = L"Original size";
+      #endif
       prop.Order = -1;
-      prop.IsVisible = GetColumnVisible(propID, isFsFolder);
+      prop.IsVisible = GetColumnVisible(propID, isFsFolder, isArchive);
       prop.Width = GetColumnWidth(propID, varType);
       prop.IsRawProp = false;
       _columns.Add(prop);
@@ -191,17 +263,79 @@ HRESULT CPanel::InitColumns()
       prop.ID = propID;
       prop.Name = GetNameOfProperty(propID, name);
       prop.Order = -1;
-      prop.IsVisible = GetColumnVisible(propID, isFsFolder);
+      prop.IsVisible = GetColumnVisible(propID, isFsFolder, isArchive);
       prop.Width = GetColumnWidth(propID, VT_BSTR);
       prop.IsRawProp = true;
       _columns.Add(prop);
     }
   }
 
+  #ifndef UNDER_CE
+  if (isArchive && _columns.FindItem_for_PropID(kpidPackSize) >= 0)
+  {
+    CPropColumn ratio;
+    ratio.Type = VT_UI8;
+    ratio.ID = kWorkspaceCompressionRatio;
+    ratio.Name = g_LangID.IsPrefixedBy(L"zh-") ? L"压缩率" : L"Ratio";
+    ratio.Order = -1;
+    ratio.IsVisible = true;
+    ratio.Width = NPawzipStyle::Scale(95);
+    ratio.IsRawProp = false;
+    _columns.Add(ratio);
+  }
+  #endif
+
   unsigned order = 0;
   unsigned i;
   
-  for (i = 0; i < _listViewInfo.Columns.Size(); i++)
+  unsigned savedColumnCount = _listViewInfo.Columns.Size();
+  #ifndef UNDER_CE
+  if (isArchive)
+  {
+    // Archive presets saved before the ratio column used Name, Size, Packed and Modified.
+    // Preserve other column combinations and their manually chosen widths.
+    bool previousPreset = savedColumnCount != 0;
+    unsigned visibleCount = 0;
+    for (unsigned j = 0; j < savedColumnCount && previousPreset; ++j)
+    {
+      const CColumnInfo &column = _listViewInfo.Columns[j];
+      if (column.PropID == kWorkspaceCompressionRatio)
+      {
+        previousPreset = column.IsVisible && column.Width == (unsigned)NPawzipStyle::Scale(95);
+        continue;
+      }
+      if (!column.IsVisible)
+        continue;
+      ++visibleCount;
+      switch (column.PropID)
+      {
+        case kpidName: case kpidSize: case kpidPackSize: case kpidMTime: break;
+        default: previousPreset = false; break;
+      }
+      const unsigned width = GetColumnWidth(column.PropID, VT_EMPTY);
+      if (column.Width != width)
+        previousPreset = false;
+    }
+    if (previousPreset && visibleCount == 4)
+      savedColumnCount = 0;
+  }
+  if ((isFsFolder || isArchive) && IsLegacyDefaultLayout(_listViewInfo, _columns, isFsFolder))
+    savedColumnCount = 0;
+  if (isArchive && savedColumnCount == 0)
+    for (unsigned j = 0; j < _columns.Size(); ++j)
+    {
+      CPropColumn &column = _columns[j];
+      switch (column.ID)
+      {
+        case kpidName: column.Width = NPawzipStyle::Scale(176); break;
+        case kpidSize: column.Width = NPawzipStyle::Scale(88); break;
+        case kpidPackSize: column.Width = NPawzipStyle::Scale(86); break;
+        case kWorkspaceCompressionRatio: column.Width = NPawzipStyle::Scale(73); break;
+        case kpidCRC: column.Width = NPawzipStyle::Scale(80); break;
+      }
+    }
+  #endif
+  for (i = 0; i < savedColumnCount; i++)
   {
     const CColumnInfo &columnInfo = _listViewInfo.Columns[i];
     const int index = _columns.FindItem_for_PropID(columnInfo.PropID);
@@ -222,6 +356,18 @@ HRESULT CPanel::InitColumns()
     }
   }
 
+  #ifndef UNDER_CE
+  if (isArchive && savedColumnCount == 0)
+  {
+    const PROPID archiveColumns[] = {kpidName, kpidSize, kpidPackSize, kWorkspaceCompressionRatio, kpidCRC};
+    for (const PROPID id : archiveColumns)
+    {
+      const int index = _columns.FindItem_for_PropID(id);
+      if (index >= 0 && _columns[index].IsVisible)
+        _columns[index].Order = (int)order++;
+    }
+  }
+  #endif
   for (i = 0; i < _columns.Size(); i++)
   {
     CPropColumn &item = _columns[i];
@@ -274,7 +420,12 @@ HRESULT CPanel::InitColumns()
   newColumns.Sort(ItemProperty_Compare_NameFirst, NULL);
   
   if (newColumns.IsEqualTo(_visibleColumns))
+  {
+    #ifndef UNDER_CE
+    LayoutWorkspaceArchiveRows();
+    #endif
     return S_OK;
+  }
 
   CIntArr columns(newColumns.Size());
   for (i = 0; i < newColumns.Size(); i++)
@@ -306,6 +457,12 @@ HRESULT CPanel::InitColumns()
   if (!orderError)
     _listView.SetColumnOrderArray(_visibleColumns.Size(), columns);
 
+  #ifndef UNDER_CE
+  _compactColumnsFit = false;
+  _workspaceColumnsFit = false;
+  FitQuickViewColumns();
+  LayoutWorkspaceArchiveRows();
+  #endif
   _needSaveInfo = true;
 
   return S_OK;
@@ -464,8 +621,51 @@ extern DWORD g_Num_SetItemText;
 extern UInt32 g_NumMessages;
 */
 
+#ifndef UNDER_CE
+static bool MatchesWorkspaceType(const wchar_t *name, EWorkspaceTypeFilter filter)
+{
+  static const char *const extensions[kWorkspaceFilterCount] = {
+    "",
+    "png jpg jpeg gif svg bmp webp heic tiff ico avif",
+    "txt md pdf doc docx xls xlsx ppt pptx csv xml json yaml yml html css js ts cpp c h cs py java rs go ini log rtf toml bat ps1",
+    "mp3 wav flac ogg m4a aac opus mp4 avi mov mkv webm wmv",
+    "exe msi dll so dylib bin com sys lib obj apk appimage"
+  };
+  const wchar_t *dot = wcsrchr(name, L'.');
+  if (!dot || !dot[1])
+    return false;
+  AString extension;
+  for (const wchar_t *c = dot + 1; *c; ++c)
+  {
+    if (*c > 127 || *c == L' ')
+      return false;
+    extension += (char)MyCharLower_Ascii(*c);
+  }
+  AString words(" ");
+  words += extensions[filter];
+  words += ' ';
+  AString word(" ");
+  word += extension;
+  word += ' ';
+  return words.Find(word) >= 0;
+}
+
+void CPanel::SetWorkspaceTypeFilter(EWorkspaceTypeFilter type)
+{
+  if (_workspaceTypeFilter == type)
+    return;
+  _workspaceTypeFilter = type;
+  const HRESULT result = RefreshListCtrl();
+  if (result != S_OK)
+    MessageBox_Error_HRESULT(result);
+}
+#endif
+
 HRESULT CPanel::RefreshListCtrl(const CSelectedState &state)
 {
+  #ifndef UNDER_CE
+  ++_imagePreviewRevision;
+  #endif
   m_DropHighlighted_SelectionIndex = -1;
   m_DropHighlighted_SubFolderName.Empty();
 
@@ -580,6 +780,12 @@ HRESULT CPanel::RefreshListCtrl(const CSelectedState &state)
   _listView.SetItemCount(numItems + (showDots ? 1 : 0));
 
   _selectedStatusVector.ClearAndReserve(numItems);
+  #ifndef UNDER_CE
+  _workspaceFilteredOut.Clear();
+  const bool filter = !_compactLayout && IsArcFolder() && _workspaceTypeFilter != kWorkspaceFilterAll;
+  if (filter)
+    _workspaceFilteredOut.ClearAndReserve(numItems);
+  #endif
   int cursorIndex = -1;
 
   CMyComPtr<IFolderGetSystemIconIndex> folderGetSystemIconIndex;
@@ -628,6 +834,10 @@ HRESULT CPanel::RefreshListCtrl(const CSelectedState &state)
     if (itemName == state.FocusedName)
       cursorIndex = listViewItemCount;
     item.mask = LVIF_TEXT | LVIF_PARAM | LVIF_IMAGE;
+    #ifndef UNDER_CE
+    item.mask |= LVIF_INDENT;
+    item.iIndent = 1;
+    #endif
     int subItem = 0;
     item.iSubItem = subItem++;
     item.lParam = (LPARAM)(int)kParentIndex;
@@ -641,6 +851,10 @@ HRESULT CPanel::RefreshListCtrl(const CSelectedState &state)
         // g_Ext_to_Icon_Map.GetIconIndex(attrib, itemName);
     if (item.iImage < 0)
         item.iImage = 0;
+    #ifndef UNDER_CE
+    if (IsCompactThumbnailView() && _compactThumbnailSlots)
+      item.iImage = GetCompactFallbackIcon(item.iImage);
+    #endif
     if (_listView.InsertItem(&item) == -1)
       return E_FAIL;
     listViewItemCount++;
@@ -648,6 +862,9 @@ HRESULT CPanel::RefreshListCtrl(const CSelectedState &state)
   
   // OutputDebugStringA("S1\n");
 
+  #ifndef UNDER_CE
+  _compactSystemIconIndices.Clear();
+  #endif
   UString correctedName, itemName, relPath, focusedNamePure, selectedName;
   bool needCheckSlash = false;
   if (state.FocusedName_Defined)
@@ -685,6 +902,18 @@ HRESULT CPanel::RefreshListCtrl(const CSelectedState &state)
       nameLen = itemName.Len();
     }
   
+    #ifndef UNDER_CE
+    if (filter)
+    {
+      const bool skip = !IsItem_Folder(i) && !MatchesWorkspaceType(name, _workspaceTypeFilter);
+      _workspaceFilteredOut.AddInReserved(skip);
+      if (skip)
+      {
+        _selectedStatusVector.AddInReserved(false);
+        continue;
+      }
+    }
+    #endif
     bool selected = false;
 
     if (state.SelectedNames.Size() > 1
@@ -723,6 +952,10 @@ HRESULT CPanel::RefreshListCtrl(const CSelectedState &state)
     _selectedStatusVector.AddInReserved(selected);
 
     item.mask = LVIF_TEXT | LVIF_PARAM | LVIF_IMAGE;
+    #ifndef UNDER_CE
+    item.mask |= LVIF_INDENT;
+    item.iIndent = 1;
+    #endif
 
     if (!_mySelectMode)
       if (selected)
@@ -869,6 +1102,13 @@ HRESULT CPanel::RefreshListCtrl(const CSelectedState &state)
     // item.iImage = -1; // for debug
     if (item.iImage < 0)
         item.iImage = 0; // default image
+    #ifndef UNDER_CE
+    if (IsCompactThumbnailView() && _compactThumbnailSlots)
+    {
+      _compactSystemIconIndices.Add(item.iImage);
+      item.iImage = GetCompactFallbackIcon(item.iImage);
+    }
+    #endif
     if (_listView.InsertItem(&item) == -1)
       return E_FAIL;
     listViewItemCount++;
@@ -976,7 +1216,11 @@ void CPanel::Get_ItemIndices_Selected(CRecordVector<UInt32> &indices) const
   const bool *v = _selectedStatusVector.ConstData();
   const unsigned size = _selectedStatusVector.Size();
   for (unsigned i = 0; i < size; i++)
-    if (v[i])
+    if (v[i]
+        #ifndef UNDER_CE
+        && (i >= _workspaceFilteredOut.Size() || !_workspaceFilteredOut[i])
+        #endif
+        )
       indices.Add(i);
 }
 
@@ -1310,6 +1554,21 @@ UInt64 CPanel::GetItem_UInt64Prop(unsigned itemIndex, PROPID propID) const
   return 0;
 }
 
+#ifndef UNDER_CE
+bool CPanel::GetItemCompressionRatio(unsigned itemIndex, double &ratio) const
+{
+  if (itemIndex == kParentIndex)
+    return false;
+  NCOM::CPropVariant prop;
+  UInt64 size, packed;
+  if (_folder->GetProperty(itemIndex, kpidSize, &prop) != S_OK || !ConvertPropVariantToUInt64(prop, size)
+      || _folder->GetProperty(itemIndex, kpidPackSize, &prop) != S_OK || !ConvertPropVariantToUInt64(prop, packed))
+    return false;
+  ratio = size ? 100.0 * packed / size : 100.0;
+  return true;
+}
+#endif
+
 UInt64 CPanel::GetItemSize(unsigned itemIndex) const
 {
   if (itemIndex == kParentIndex)
@@ -1334,6 +1593,10 @@ void CPanel::SaveListViewInfo()
     if (!_listView.GetColumn(i, &winColumnInfo))
       throw 1;
     prop.Order = winColumnInfo.iOrder;
+    #ifndef UNDER_CE
+    if (_compactColumnsFit || _workspaceColumnsFit)
+      continue; // Preserve the saved widths when the view fits columns to the pane.
+    #endif
     prop.Width = (UInt32)(Int32)winColumnInfo.cx;
   }
 

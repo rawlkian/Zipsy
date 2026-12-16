@@ -1062,6 +1062,20 @@ Z7_COM7F_IMF(CAgentFolder::AreAltStreamsSupported(UInt32 index, Int32 *isSupport
 }
 
 
+Z7_COM7F_IMF(CAgentFolder::Clone(IFolderFolder **resultFolder))
+{
+  COM_TRY_BEGIN
+  *resultFolder = NULL;
+  CAgentFolder *folder = new CAgentFolder;
+  CMyComPtr<IFolderFolder> result = folder;
+  folder->Init(_proxy, _proxy2, _proxyDirIndex, _agentSpec);
+  folder->_loadAltStreams = _loadAltStreams;
+  *resultFolder = result.Detach();
+  return S_OK;
+  COM_TRY_END
+}
+
+
 Z7_COM7F_IMF(CAgentFolder::BindToParentFolder(IFolderFolder **resultFolder))
 {
   COM_TRY_BEGIN

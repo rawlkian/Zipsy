@@ -9,7 +9,11 @@
 #define IDS_CONTEXT_COMPRESS_TO         2328
 #define IDS_CONTEXT_COMPRESS_EMAIL      2329
 #define IDS_CONTEXT_COMPRESS_TO_EMAIL   2330
+#define IDS_CONTEXT_EXTRACT_SMART        2331
 
 #define IDS_SELECT_FILES                3015
 
+#ifndef IDI_ICON
+#define IDI_ICON  1
+#endif
 #define IDB_MENU_LOGO  190

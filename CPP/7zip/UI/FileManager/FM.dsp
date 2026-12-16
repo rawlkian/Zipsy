@@ -1577,7 +1577,7 @@ SOURCE=..\..\Archive\Common\MultiStream.h
 # End Group
 # Begin Source File
 
-SOURCE=.\7zFM.exe.manifest
+SOURCE=.\Originium.exe.manifest
 # End Source File
 # Begin Source File
 

@@ -14,7 +14,7 @@ enum EExtState
 {
   kExtState_Clear = 0,
   kExtState_Other,
-  kExtState_7Zip
+  kExtState_Product
 };
 
 struct CModifiedExtInfo: public NRegistryAssoc::CShellExtInfo
@@ -23,7 +23,7 @@ struct CModifiedExtInfo: public NRegistryAssoc::CShellExtInfo
   int State;
   int ImageIndex;
   bool Other;
-  bool Other7Zip;
+  bool OtherInstall;
 
   CModifiedExtInfo(): ImageIndex(-1) {}
 
@@ -33,17 +33,17 @@ struct CModifiedExtInfo: public NRegistryAssoc::CShellExtInfo
   {
     State = kExtState_Clear;
     Other = false;
-    Other7Zip = false;
+    OtherInstall = false;
     if (!ProgramKey.IsEmpty())
     {
       State = kExtState_Other;
       Other = true;
-      if (IsIt7Zip())
+      if (HasProductProgId())
       {
-        Other7Zip = !iconPath.IsEqualTo_NoCase(IconPath);
-        if (!Other7Zip)
+        OtherInstall = !iconPath.IsEqualTo_NoCase(IconPath);
+        if (!OtherInstall)
         {
-          State = kExtState_7Zip;
+          State = kExtState_Product;
           Other = false;
         }
       }
@@ -55,7 +55,7 @@ struct CModifiedExtInfo: public NRegistryAssoc::CShellExtInfo
 struct CAssoc
 {
   CModifiedExtInfo Pair[2];
-  int SevenZipImageIndex;
+  int ProductImageIndex;
 
   int GetIconIndex() const
   {
@@ -64,8 +64,8 @@ struct CAssoc
       const CModifiedExtInfo &pair = Pair[i];
       if (pair.State == kExtState_Clear)
         continue;
-      if (pair.State == kExtState_7Zip)
-        return SevenZipImageIndex;
+      if (pair.State == kExtState_Product)
+        return ProductImageIndex;
       if (pair.ImageIndex != -1)
         return pair.ImageIndex;
     }

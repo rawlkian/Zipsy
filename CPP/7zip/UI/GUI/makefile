@@ -1,4 +1,8 @@
+!IFDEF UNDER_CE
 PROG = 7zG.exe
+!ELSE
+PROG = Originium.GUI.exe
+!ENDIF
 CFLAGS = $(CFLAGS) \
   -DZ7_LANG \
   -DZ7_EXTERNAL_CODECS \
@@ -7,7 +11,9 @@ CFLAGS = $(CFLAGS) \
 LIBS = $(LIBS) ceshell.lib Commctrl.lib
 !ELSE
 LIBS = $(LIBS) comctl32.lib htmlhelp.lib comdlg32.lib gdi32.lib
-CFLAGS = $(CFLAGS) -DZ7_DEVICE_FILE
+CFLAGS = $(CFLAGS) -DZ7_DEVICE_FILE -DPAWZIP_GUI -utf-8
+RFLAGS = $(RFLAGS) -dPAWZIP_GUI
+PAWZIP_LANG_SOURCE = ..\..\..\..\Lang\zh-cn.txt
 !ENDIF
 
 GUI_OBJS = \
@@ -63,6 +69,7 @@ WIN_OBJS = \
 WIN_CTRL_OBJS = \
   $O\ComboBox.obj \
   $O\Dialog.obj \
+  $O\PawzipScrollbars.obj \
   $O\ListView.obj \
 
 7ZIP_COMMON_OBJS = \

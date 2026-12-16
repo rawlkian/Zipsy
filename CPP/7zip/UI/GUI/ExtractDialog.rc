@@ -2,7 +2,13 @@
 #include "../../GuiCommon.rc"
 
 #define xc 336
+#if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+#undef footerMargin
+#define footerMargin 4
+#define yc 154
+#else
 #define yc 168
+#endif
 
 #undef g1xs
 #undef g2x
@@ -29,11 +35,11 @@ IDD_EXTRACT  DIALOG  0, 0, xs, ys  MY_MODAL_DIALOG_STYLE  MY_FONT
 CAPTION "Extract"
 BEGIN
   LTEXT     "E&xtract to:", IDT_EXTRACT_EXTRACT_TO, m, m, xc, 8
-  COMBOBOX  IDC_EXTRACT_PATH, m, m + 12, xc - bxsDots - 12, 100, MY_COMBO_WITH_EDIT
-  PUSHBUTTON  "...", IDB_EXTRACT_SET_PATH, xs - m - bxsDots, m + 12 - 2, bxsDots, bys, WS_GROUP
+  COMBOBOX  IDC_EXTRACT_PATH, m, m + 13, xc - 72, 100, MY_COMBO_WITH_EDIT
+  PUSHBUTTON  "&Browse...", IDB_EXTRACT_SET_PATH, xs - m - 64, m + 11, 64, bys, WS_GROUP
 
-  CONTROL   "", IDX_EXTRACT_NAME_ENABLE, MY_CHECKBOX, m, m + 34, 12, 10
-  EDITTEXT  IDE_EXTRACT_NAME, m + 12 + 2, m + 32, g1xs - 12 - 2, 14, ES_AUTOHSCROLL
+  CONTROL   "Sub&folder", IDX_EXTRACT_NAME_ENABLE, MY_CHECKBOX, m, m + 34, 76, 10
+  EDITTEXT  IDE_EXTRACT_NAME, m + 78, m + 32, g1xs - 78, 14, ES_AUTOHSCROLL
 
   LTEXT     "Path mode:", IDT_EXTRACT_PATH_MODE, m, m + 52, g1xs, 8
   COMBOBOX  IDC_EXTRACT_PATH_MODE, m, m + 64, g1xs, 140, MY_COMBO
@@ -54,9 +60,13 @@ BEGIN
   CONTROL   "Restore file security", IDX_EXTRACT_NT_SECUR, MY_CHECKBOX,
             g2x, m + 104, g2xs, 10
   
-  DEFPUSHBUTTON  "OK",     IDOK,     bx3, by, bxs, bys, WS_GROUP
-  PUSHBUTTON     "Cancel", IDCANCEL, bx2, by, bxs, bys
-  PUSHBUTTON     "Help",   IDHELP,   bx1, by, bxs, bys
+  #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+  CONTROL   "Smart extraction", IDX_EXTRACT_SMART, MY_CHECKBOX, g2x, m + 122, g2xs, 10
+  #endif
+
+  PUSHBUTTON     "Help",    IDHELP,   m, by, bxs, bys, WS_GROUP
+  PUSHBUTTON     "Cancel",  IDCANCEL, bx2, by, bxs, bys
+  DEFPUSHBUTTON  "Extract", IDOK,     bx1, by, bxs, bys
 END
 
 

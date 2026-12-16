@@ -1,6 +1,7 @@
 // ProgressDialog2.cpp
 
 #include "StdAfx.h"
+#include "../Common/ProductName.h"
 
 #ifdef Z7_OLD_WIN_SDK
 #include <ShlGuid.h>
@@ -19,6 +20,11 @@
 #include "DialogSize.h"
 #include "ProgressDialog2.h"
 #include "ProgressDialog2Res.h"
+
+#if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+#include "../../../Common/Defs.h"
+#include "../../../Windows/Control/PawzipStyle.h"
+#endif
 
 using namespace NWindows;
 
@@ -329,12 +335,118 @@ static void ReduceString(UString &s, unsigned size)
   s.Insert(size / 2, L" ... ");
 }
 
+#if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+static int ProgressMinimumClientHeight(NControl::CDialog &dialog, bool showLog, int margin, int buttonHeight)
+{
+  RECT bounds;
+  dialog.GetClientRectOfItem(showLog ? IDL_PROGRESS_MESSAGES : IDC_PROGRESS1, bounds);
+  const int contentBottom = showLog ? bounds.top + buttonHeight + buttonHeight * 3 / 4 : bounds.bottom;
+  return contentBottom + margin * 2 + buttonHeight;
+}
+#endif
+
 void CProgressDialog::EnableErrorsControls(bool enable)
 {
   ShowItem_Bool(IDT_PROGRESS_ERRORS, enable);
   ShowItem_Bool(IDT_PROGRESS_ERRORS_VAL, enable);
   ShowItem_Bool(IDL_PROGRESS_MESSAGES, enable);
+  #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+  ShowItem_Bool(IDT_PROGRESS_LOG, enable);
+  if (!::IsZoomed(*this) && !::IsIconic(*this))
+  {
+    RECT outer, client;
+    if (GetWindowRect(&outer) && GetClientRect(&client))
+    {
+      int mx, my;
+      GetMargins(8, mx, my);
+      const int delta = ProgressMinimumClientHeight(*this, enable, my, _buttonSizeY) - RECT_SIZE_Y(client);
+      if (enable ? delta > 0 : delta < 0)
+      {
+        ::SetWindowPos(*this, NULL, 0, 0, RECT_SIZE_X(outer), RECT_SIZE_Y(outer) + delta,
+            SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        if (enable)
+          NormalizePosition();
+      }
+    }
+  }
+  #endif
 }
+
+#if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+static LRESULT CALLBACK DrawCrateProgress(HWND control, UINT message, WPARAM wParam,
+    LPARAM lParam, UINT_PTR id, DWORD_PTR state)
+{
+  using namespace NPawzipStyle;
+  if (message == WM_NCDESTROY)
+  {
+    ::RemovePropW(control, L"PawzipIndeterminate");
+    ::KillTimer(control, id);
+    ::RemoveWindowSubclass(control, DrawCrateProgress, id);
+  }
+  if (message == WM_TIMER && wParam == id)
+  {
+    ::InvalidateRect(control, NULL, FALSE);
+    return 0;
+  }
+  if (message == WM_PAINT && !IsHighContrast())
+  {
+    PAINTSTRUCT paint;
+    HDC dc = ::BeginPaint(control, &paint);
+    RECT area;
+    ::GetClientRect(control, &area);
+    Fill(dc, area, Raised());
+    RECT track = area;
+    const int height = Scale(6);
+    track.top = (track.bottom - height) / 2;
+    track.bottom = track.top + height;
+    Fill(dc, track, Line());
+
+    PBRANGE limits = {};
+    ::SendMessage(control, PBM_GETRANGE, 0, (LPARAM)&limits);
+    const int position = (int)::SendMessage(control, PBM_GETPOS, 0, 0);
+    BOOL animate = FALSE;
+    ::SystemParametersInfo(0x1042 /* SPI_GETCLIENTAREAANIMATION */, 0, &animate, 0);
+    const bool moving = animate && !((CProgressSync *)state)->Get_Paused();
+    if (::GetPropW(control, L"PawzipIndeterminate"))
+    {
+      const int block = (track.right - track.left) * 36 / 100;
+      const int travel = track.right - track.left - block;
+      const int phase = moving ? (int)(::GetTickCount() % 2200) : 0;
+      track.left += ::MulDiv(travel, phase < 1100 ? phase : 2200 - phase, 1100);
+      track.right = track.left + block;
+      Fill(dc, track, Accent());
+    }
+    else if (limits.iHigh > limits.iLow && position > limits.iLow)
+    {
+      track.right = ::MulDiv(track.right, position - limits.iLow, limits.iHigh - limits.iLow);
+      Fill(dc, track, Accent());
+      const int saved = ::SaveDC(dc);
+      if (saved)
+      {
+        ::IntersectClipRect(dc, track.left, track.top, track.right, track.bottom);
+        const int step = Scale(12);
+        const int phase = moving ? int((::GetTickCount() % 1100) * step / 1100) : 0;
+        HPEN stripe = ::CreatePen(PS_SOLID, Scale(3), Blend(Accent(), OnAccent(), 22));
+        if (stripe)
+        {
+          const HGDIOBJ old = ::SelectObject(dc, stripe);
+          for (int x = phase - step; x < track.right; x += step)
+          {
+            ::MoveToEx(dc, x, track.bottom, NULL);
+            ::LineTo(dc, x + height, track.top - 1);
+          }
+          ::SelectObject(dc, old);
+          ::DeleteObject(stripe);
+        }
+        ::RestoreDC(dc, saved);
+      }
+    }
+    ::EndPaint(control, &paint);
+    return 0;
+  }
+  return ::DefSubclassProc(control, message, wParam, lParam);
+}
+#endif
 
 bool CProgressDialog::OnInit()
 {
@@ -366,9 +478,35 @@ bool CProgressDialog::OnInit()
   _filesTotStr_Prev.Empty();
 
   m_ProgressBar.Attach(GetItem(IDC_PROGRESS1));
+  #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+  const HWND percentLabel = GetItem(IDT_PROGRESS_PERCENT);
+  ::SendMessage(percentLabel, WM_SETFONT, (WPARAM)NPawzipStyle::StyleFonts().Percent, FALSE);
+  ::SetPropW(percentLabel, L"PawzipAccentText", (HANDLE)1);
+  SetItemText(IDT_PROGRESS_PERCENT, L"\x2014");
+  if (!NPawzipStyle::IsHighContrast())
+  {
+    if (::SetWindowSubclass(m_ProgressBar, DrawCrateProgress, 1, (DWORD_PTR)&Sync))
+    {
+      BOOL animate = FALSE;
+      if (::SystemParametersInfo(0x1042 /* SPI_GETCLIENTAREAANIMATION */, 0, &animate, 0) && animate)
+        ::SetTimer(m_ProgressBar, 1, 55, NULL);
+    }
+    if (g_LangID.IsPrefixedBy(L"zh-"))
+      SetItemText(IDT_PROGRESS_LOG, L"操作记录");
+
+  }
+  #endif
   _messageList.Attach(GetItem(IDL_PROGRESS_MESSAGES));
   _messageList.SetUnicodeFormat();
   _messageList.SetExtendedListViewStyle(LVS_EX_FULLROWSELECT);
+  #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+  if (!NPawzipStyle::IsHighContrast())
+  {
+    ListView_SetBkColor((HWND)_messageList, NPawzipStyle::Workspace());
+    ListView_SetTextBkColor((HWND)_messageList, NPawzipStyle::Workspace());
+    ListView_SetTextColor((HWND)_messageList, NPawzipStyle::Ink());
+  }
+  #endif
 
   _wasCreated = true;
   _dialogCreatedEvent.Set();
@@ -399,10 +537,9 @@ bool CProgressDialog::OnInit()
   _messageList.SetColumnWidthAuto(0);
   _messageList.SetColumnWidthAuto(1);
 
-  EnableErrorsControls(false);
-
   GetItemSizes(IDCANCEL, _buttonSizeX, _buttonSizeY);
   _numReduceSymbols = kCurrentFileNameSizeLimit;
+  EnableErrorsControls(false);
   NormalizeSize(true);
 
   if (!ShowCompressionInfo)
@@ -726,6 +863,18 @@ void CProgressDialog::UpdateStatInfo(bool showAll)
 
   const UInt64 progressTotal = filesProgressMode ? totalFiles : total;
   const UInt64 progressCompleted = filesProgressMode ? completedFiles : completed;
+  #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+  const bool indeterminate = IS_UNDEFINED_VAL(progressTotal);
+  const bool stateChanged = indeterminate != (::GetPropW(m_ProgressBar, L"PawzipIndeterminate") != NULL);
+  if (stateChanged)
+  {
+    if (indeterminate)
+      ::SetPropW(m_ProgressBar, L"PawzipIndeterminate", (HANDLE)1);
+    else
+      ::RemovePropW(m_ProgressBar, L"PawzipIndeterminate");
+    ::InvalidateRect(m_ProgressBar, NULL, FALSE);
+  }
+  #endif
   {
     if (IS_UNDEFINED_VAL(progressTotal))
     {
@@ -758,7 +907,27 @@ void CProgressDialog::UpdateStatInfo(bool showAll)
     SetItemText(IDT_PROGRESS_ELAPSED_VAL, s);
   }
 
-  bool needSetTitle = false;
+  UInt64 percent = UNDEFINED_VAL;
+  if (IS_DEFINED_VAL(progressTotal))
+  {
+    percent = 0;
+    if (progressTotal != 0)
+      percent = progressCompleted >= progressTotal ? 100 : MyMultAndDiv(progressCompleted, 100, progressTotal);
+  }
+  const bool needSetTitle = percent != _prevPercentValue;
+  if (needSetTitle)
+  {
+    _prevPercentValue = percent;
+    #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+    wchar_t display[32];
+    if (IS_DEFINED_VAL(percent))
+      MyStringCopy(ConvertUInt64ToString(percent, display), L"%");
+    else
+      MyStringCopy(display, L"\x2014");
+    SetItemText(IDT_PROGRESS_PERCENT, display);
+    #endif
+  }
+
   if (elapsedChanged || showAll)
   {
     if (numErrors > _numPostedMessages)
@@ -827,23 +996,7 @@ void CProgressDialog::UpdateStatInfo(bool showAll)
       }
     }
 
-    {
-      UInt64 percent = 0;
-      {
-        if (IS_DEFINED_VAL(progressTotal))
-        {
-          percent = progressCompleted * 100;
-          if (progressTotal != 0)
-            percent /= progressTotal;
-        }
-      }
-      if (percent != _prevPercentValue)
-      {
-        _prevPercentValue = percent;
-        needSetTitle = true;
-      }
-    }
-    
+
     {
       wchar_t s[64];
       
@@ -985,7 +1138,7 @@ INT_PTR CProgressDialog::Create(const UString &title, NWindows::CThread &thread,
   thread.Wait_Close();
   if (!MessagesDisplayed)
   if (!g_DisableUserQuestions)
-    MessageBoxW(wndParent, L"Progress Error", L"7-Zip", MB_ICONERROR);
+    MessageBoxW(wndParent, L"Progress Error", Z7_UI_PRODUCT_NAME_W, MB_ICONERROR);
   return res;
 }
 
@@ -1019,7 +1172,7 @@ bool CProgressDialog::OnExternalCloseMessage()
   {
     MessagesDisplayed = true;
     if (fm.ErrorMessage.Title.IsEmpty())
-      fm.ErrorMessage.Title = "7-Zip";
+      fm.ErrorMessage.Title = Z7_UI_PRODUCT_NAME;
     if (!g_DisableUserQuestions)
       MessageBoxW(*this, fm.ErrorMessage.Message, fm.ErrorMessage.Title, MB_ICONERROR);
   }
@@ -1030,7 +1183,7 @@ bool CProgressDialog::OnExternalCloseMessage()
     if (!fm.OkMessage.Message.IsEmpty())
     {
       if (fm.OkMessage.Title.IsEmpty())
-        fm.OkMessage.Title = "7-Zip";
+        fm.OkMessage.Title = Z7_UI_PRODUCT_NAME;
       if (!g_DisableUserQuestions)
         MessageBoxW(*this, fm.OkMessage.Message, fm.OkMessage.Title, MB_OK);
     }
@@ -1041,6 +1194,16 @@ bool CProgressDialog::OnExternalCloseMessage()
   {
     _waitCloseByCancelButton = true;
     UpdateMessagesDialog();
+    #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+    UString errorTitle, errorCount;
+    CWindow(GetItem(IDT_PROGRESS_ERRORS)).GetText(errorTitle);
+    CWindow(GetItem(IDT_PROGRESS_ERRORS_VAL)).GetText(errorCount);
+    errorTitle.Add_Space();
+    errorTitle += errorCount;
+    SetText(errorTitle);
+    SetItemText(IDT_PROGRESS_STATUS, L"");
+    SetItemText(IDT_PROGRESS_FILE_NAME, L"");
+    #endif
     return true;
   }
 
@@ -1052,6 +1215,28 @@ bool CProgressDialog::OnMessage(UINT message, WPARAM wParam, LPARAM lParam)
 {
   switch (message)
   {
+    #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+    case WM_GETMINMAXINFO:
+    {
+      int buttonWidth, buttonHeight;
+      if (!(HWND)_messageList || !GetItemSizes(IDCANCEL, buttonWidth, buttonHeight))
+        break;
+      RECT outer, client;
+      if (!GetWindowRect(&outer) || !GetClientRect(&client))
+        break;
+      int mx, my;
+      GetMargins(8, mx, my);
+      MINMAXINFO &limits = *(MINMAXINFO *)lParam;
+      const int columns = 2 * (MY_PROGRESS_LABEL_UNITS_MIN + MY_PROGRESS_VAL_UNITS) + MY_PROGRESS_PAD_UNITS;
+      const int minWidth = Units_To_Pixels_X(columns) + mx * 2 + RECT_SIZE_X(outer) - RECT_SIZE_X(client);
+      const bool showLog = (::GetWindowLong(_messageList, GWL_STYLE) & WS_VISIBLE) != 0;
+      const int minHeight = ProgressMinimumClientHeight(*this, showLog, my, buttonHeight)
+          + RECT_SIZE_Y(outer) - RECT_SIZE_Y(client);
+      limits.ptMinTrackSize.x = MyMax(limits.ptMinTrackSize.x, (LONG)minWidth);
+      limits.ptMinTrackSize.y = MyMax(limits.ptMinTrackSize.y, (LONG)minHeight);
+      return true;
+    }
+    #endif
     case kCloseMessage:
     {
       if (_timer)

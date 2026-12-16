@@ -27,6 +27,13 @@ BEGIN
       "4", m + 30, spin_y, spin_x_size)
   LTEXT "GB", IDT_SETTINGS_MEM_GB, m + 30 + spin_x_size + 8, spin_y + 2, xc - m - 30 - spin_x_size - 8, 8
 
+  #ifndef UNDER_CE
+  MY_CONTROL_CHECKBOX ("Automatically open archives in Quick View", IDX_SETTINGS_AUTO_COMPACT, m, 185, xc)
+  MY_CONTROL_CHECKBOX ("Extract archives directly when opened", IDX_SETTINGS_AUTO_EXTRACT, m, 202, xc)
+  LTEXT "Default archive creation view", IDT_SETTINGS_CREATION_VIEW, m, 226, 110, 10
+  COMBOBOX IDC_SETTINGS_CREATION_VIEW, (m + 116), 223, 118, 52, MY_COMBO
+  #endif
+
   // LTEXT     "Memory usage for Compressing:", IDT_COMPRESS_MEMORY, m, 140, xc, 8
   // COMBOBOX  IDC_SETTINGS_MEM, m , 152, g1xs, yc - 152, MY_COMBO
   // LTEXT     "/ RAM", IDT_SETTINGS_MEM_RAM, m + g1xs + m, 154, xc - g1xs - m, MY_TEXT_NOPREFIX

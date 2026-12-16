@@ -128,6 +128,18 @@ static int CALLBACK CompareItems2(const LPARAM lParam1, const LPARAM lParam2,
     }
   }
 
+  #ifndef UNDER_CE
+  if (propID == kWorkspaceCompressionRatio)
+  {
+    double left = 0, right = 0;
+    const bool hasLeft = panel->GetItemCompressionRatio((UInt32)lParam1, left);
+    const bool hasRight = panel->GetItemCompressionRatio((UInt32)lParam2, right);
+    if (hasLeft != hasRight)
+      return hasLeft ? 1 : -1;
+    return MyCompare(left, right);
+  }
+  #endif
+
   if (panel->_folderCompare)
     return panel->_folderCompare->CompareItems((UInt32)lParam1, (UInt32)lParam2, propID, isRawProp);
   
@@ -274,6 +286,11 @@ void CPanel::SortItemsWithPropID(PROPID propID)
   }
   SetSortRawStatus();
   _listView.SortItems(CompareItems, (LPARAM)this);
+  #ifndef UNDER_CE
+  const HWND header = ListView_GetHeader((HWND)_listView);
+  if (header)
+    ::InvalidateRect(header, NULL, FALSE);
+  #endif
   _listView.EnsureVisible(_listView.GetFocusedItem(), false);
 }
 

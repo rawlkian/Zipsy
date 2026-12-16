@@ -1,10 +1,16 @@
+#include "../Common/ProductName.h"
+#define MY_PRODUCT_NAME Z7_UI_PRODUCT_NAME
 #include "../../MyVersionInfo.rc"
 #include "resource2.rc"
 
-MY_VERSION_INFO_DLL("7-Zip Shell Extension", "7-zip")
+MY_VERSION_INFO_DLL(Z7_UI_PRODUCT_NAME " Shell Extension", Z7_SHELL_STEM)
 
 #ifndef UNDER_CE
-1 24 MOVEABLE PURE "7-zip.dll.manifest"
+2 24 MOVEABLE PURE "Originium.Shell.dll.manifest"
 #endif
 
+#ifdef PAWZIP_GUI
+IDI_ICON ICON "../FileManager/Originium.ico"
+#else
 IDI_ICON ICON "../FileManager/FM.ico"
+#endif

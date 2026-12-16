@@ -1,6 +1,7 @@
 // CompressCall2.cpp
 
 #include "StdAfx.h"
+#include "ProductName.h"
 
 #ifndef Z7_EXTERNAL_CODECS
 
@@ -74,7 +75,7 @@ UString GetQuotedString(const UString &s)
 
 static void ErrorMessage(LPCWSTR message)
 {
-  MessageBoxW(g_HWND, message, L"7-Zip", MB_ICONERROR);
+  MessageBoxW(g_HWND, message, Z7_UI_PRODUCT_NAME_W, MB_ICONERROR);
 }
 
 static void ErrorMessageHRESULT(HRESULT res)
@@ -224,11 +225,13 @@ static HRESULT ExtractGroupCommand(const UStringVector &arcPaths,
 }
 
 void ExtractArchives(const UStringVector &arcPaths, const UString &outFolder,
-    bool showDialog, bool elimDup, UInt32 writeZone)
+    bool showDialog, bool elimDup, UInt32 writeZone, bool smart)
 {
   CExtractOptions eo;
   eo.OutputDir = us2fs(outFolder);
   eo.TestMode = false;
+  if (smart)
+    eo.OutDirMode = NExtractOutDirMode::k_Smart;
   eo.ElimDup.Val = elimDup;
   eo.ElimDup.Def = elimDup;
   if (writeZone != (UInt32)(Int32)-1)

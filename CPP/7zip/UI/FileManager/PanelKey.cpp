@@ -50,6 +50,14 @@ bool CPanel::OnKeyDown(LPNMLVKEYDOWN keyDownInfo, LRESULT &result)
   const bool shift = IsKeyDown(VK_SHIFT);
   result = 0;
 
+  #ifndef UNDER_CE
+  if (ctrl && shift && !alt && keyDownInfo->wVKey == 'L')
+  {
+    g_App.ToggleNavigation(true);
+    return true;
+  }
+  #endif
+
   if (keyDownInfo->wVKey >= '0' &&
       keyDownInfo->wVKey <= '9' &&
       (rightCtrl || alt))

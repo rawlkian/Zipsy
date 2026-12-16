@@ -19,6 +19,8 @@ class CCopyDialog: public NWindows::NControl::CModalDialog
   virtual bool OnButtonClicked(unsigned buttonID, HWND buttonHWND) Z7_override;
   void OnButtonSetPath();
 public:
+  bool ArchiveExtraction = false;
+  bool SmartExtract = false;
   UString Title;
   UString Static;
   UString Value;

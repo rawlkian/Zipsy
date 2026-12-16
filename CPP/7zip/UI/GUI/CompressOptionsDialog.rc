@@ -2,7 +2,13 @@
 #include "../../GuiCommon.rc"
 
 #define xc 240
+#if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+#undef footerMargin
+#define footerMargin 4
+#define yc 228
+#else
 #define yc 232
+#endif
 
 #define g5x m
 #define g5x2 (g5x + m)
@@ -12,7 +18,11 @@
 #define ntPosX g5x2
 #define ntPosY m
 #define ntSizeX g5xs2
+#if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+#define precSizeX 102
+#else
 #define precSizeX 76
+#endif
 
 #define ntSizeY 72
 #define timePosY (ntPosY + ntSizeY + 20)
@@ -37,6 +47,27 @@ BEGIN
   
   GROUPBOX  "Time", IDG_COMPRESS_TIME, g5x, timePosY, g5xs, 112
   
+#if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+  LTEXT "Dash: format default  |  Checked: on  |  Empty: off",
+      IDT_COMPRESS_TIME_MODE, ntPosX, timePosY + 12, ntSizeX, 9
+
+  MY_CONTROL_CHECKBOX ("Customize timestamp precision", IDX_COMPRESS_PREC_SET,
+      ntPosX, timePosY + 26, ntSizeX - precSizeX)
+  LTEXT "Timestamp precision:", IDT_COMPRESS_TIME_PREC,
+      ntPosX, timePosY + 26, ntSizeX - precSizeX, 9
+  COMBOBOX IDC_COMPRESS_TIME_PREC, ntPosX + ntSizeX - precSizeX, timePosY + 24, precSizeX, 70, MY_COMBO
+
+  CONTROL "Store modification time", IDX_COMPRESS_MTIME, "Button", BS_AUTO3STATE | WS_TABSTOP,
+      ntPosX, timePosY + 42, ntSizeX, 10
+  CONTROL "Store creation time", IDX_COMPRESS_CTIME, "Button", BS_AUTO3STATE | WS_TABSTOP,
+      ntPosX, timePosY + 54, ntSizeX, 10
+  CONTROL "Store last access time", IDX_COMPRESS_ATIME, "Button", BS_AUTO3STATE | WS_TABSTOP,
+      ntPosX, timePosY + 66, ntSizeX, 10
+  CONTROL "Set archive time to latest file time", IDX_COMPRESS_ZTIME, "Button", BS_AUTO3STATE | WS_TABSTOP,
+      ntPosX, timePosY + 78, ntSizeX, 10
+  MY_CONTROL_CHECKBOX_2LINES("Do not change source files last access time",
+      IDX_COMPRESS_PRESERVE_ATIME, ntPosX, timePosY + 92, ntSizeX)
+#else
 //   MY_CONTROL_CHECKBOX ("Default", IDX_COMPRESS_TIME_DEFAULT,
 //             ntPosX, timePosY + 10, ntSizeX)
 
@@ -73,6 +104,8 @@ BEGIN
     ntPosX, timePosY + 92, ntSizeX)
   
   
+#endif
+
   DEFPUSHBUTTON  "OK",     IDOK,     bx3, by, bxs, bys, WS_GROUP
   PUSHBUTTON     "Cancel", IDCANCEL, bx2, by, bxs, bys
   PUSHBUTTON     "Help",   IDHELP,   bx1, by, bxs, bys

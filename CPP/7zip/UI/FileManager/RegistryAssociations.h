@@ -14,7 +14,7 @@ namespace NRegistryAssoc {
     int IconIndex;
 
     bool ReadFromRegistry(HKEY hkey, const CSysString &ext);
-    bool IsIt7Zip() const;
+    bool HasProductProgId() const;
   };
 
   LONG DeleteShellExtensionInfo(HKEY hkey, const CSysString &ext);

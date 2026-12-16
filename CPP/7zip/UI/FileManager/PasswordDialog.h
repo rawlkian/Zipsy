@@ -8,6 +8,10 @@
 
 #include "PasswordDialogRes.h"
 
+#if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+void ManagePasswordBook(HWND window);
+#endif
+
 class CPasswordDialog: public NWindows::NControl::CModalDialog
 {
   NWindows::NControl::CEdit _passwordEdit;
@@ -20,8 +24,9 @@ class CPasswordDialog: public NWindows::NControl::CModalDialog
 public:
   UString Password;
   bool ShowPassword;
+  bool OfferPasswordBook;
   
-  CPasswordDialog(): ShowPassword(false) {}
+  CPasswordDialog(): ShowPassword(false), OfferPasswordBook(true) {}
   INT_PTR Create(HWND parentWindow = NULL) { return CModalDialog::Create(IDD_PASSWORD, parentWindow); }
 };
 

@@ -225,6 +225,21 @@ UInt32 ReadToolbarsMask()
   return mask;
 }
 
+#ifndef UNDER_CE
+bool ReadNavigationSidebar()
+{
+  UInt32 visible = 1;
+  if (ReadUi32Val(TEXT("PawzipNavigationSidebar"), visible))
+    return visible != 0;
+  return !ReadUi32Val(TEXT("FurZipNavigationSidebar"), visible) || visible != 0;
+}
+
+void SaveNavigationSidebar(bool visible)
+{
+  SaveUi32Val(TEXT("PawzipNavigationSidebar"), visible ? 1u : 0u);
+}
+#endif
+
 
 void CListMode::Save() const
 {

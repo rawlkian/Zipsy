@@ -9,6 +9,12 @@ void OnMenuActivating(HWND hWnd, HMENU hMenu, int position);
 
 bool OnMenuCommand(HWND hWnd, unsigned id);
 void MyLoadMenu(bool needResetMenu);
+#ifndef UNDER_CE
+void RefreshMenuBarAppearance(HWND window);
+void LayoutPawzipMenuBar(int width, bool visible);
+bool TranslatePawzipMenuBar(HWND window, const MSG &message);
+bool HandleMenuBarMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam, LRESULT &result);
+#endif
 
 struct CFileMenu
 {

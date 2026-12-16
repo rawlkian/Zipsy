@@ -10,6 +10,13 @@
 extern UString g_LangID;
 extern CLang g_Lang;
 
+#ifndef UNDER_CE
+inline LPCWSTR PawzipSearchPrompt()
+{
+  return g_LangID.IsPrefixedBy(L"zh-") ? L"\x641C\x7D22\x6587\x4EF6\x540D  Ctrl+F" : L"Find file name  Ctrl+F";
+}
+#endif
+
 #ifdef Z7_LANG
 
 struct CIDLangPair

@@ -50,6 +50,7 @@ enum AGENT_OP
 
 class CAgentFolder Z7_final:
   public IFolderFolder,
+  public IFolderClone,
   public IFolderAltStreams,
   public IFolderProperties,
   public IArchiveGetRawProps,
@@ -66,6 +67,7 @@ class CAgentFolder Z7_final:
   public CMyUnknownImp
 {
   Z7_COM_QI_BEGIN2(IFolderFolder)
+    Z7_COM_QI_ENTRY(IFolderClone)
     Z7_COM_QI_ENTRY(IFolderAltStreams)
     Z7_COM_QI_ENTRY(IFolderProperties)
     Z7_COM_QI_ENTRY(IArchiveGetRawProps)
@@ -83,6 +85,7 @@ class CAgentFolder Z7_final:
   Z7_COM_ADDREF_RELEASE
 
   Z7_IFACE_COM7_IMP(IFolderFolder)
+  Z7_IFACE_COM7_IMP(IFolderClone)
   Z7_IFACE_COM7_IMP(IFolderAltStreams)
   Z7_IFACE_COM7_IMP(IFolderProperties)
   Z7_IFACE_COM7_IMP(IArchiveGetRawProps)

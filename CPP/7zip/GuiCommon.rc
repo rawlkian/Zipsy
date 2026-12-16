@@ -12,6 +12,7 @@ LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
 #undef m
 #undef bxs
 #undef bys
+#undef footerMargin
 #undef bxsDots
 #undef y
 #undef xc
@@ -38,17 +39,18 @@ LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
 #define m 8
 #define bxs 64
 #define bys 16
+#define footerMargin m
 #define bxsDots 20
 
 #define xs (xc + m + m)
-#define ys (yc + m + m)
+#define ys (yc + m + footerMargin)
 
 #define bx1 (xs - m - bxs)
 #define bx2 (bx1 - m - bxs)
 #define bx3 (bx2 - m - bxs)
 #define bx bx1
 
-#define by1 (ys - m - bys)
+#define by1 (ys - footerMargin - bys)
 #define by2 (by1 - m - bys)
 #define by by1
 
@@ -58,7 +60,13 @@ LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
 
 #define MY_PAGE_STYLE  STYLE  WS_CHILD | WS_DISABLED | WS_CAPTION
 
+#ifdef PAWZIP_GUI
+#define MY_FONT  FONT 9, "Segoe UI"
+#define MY_DENSE_FONT FONT 8, "Segoe UI"
+#else
 #define MY_FONT  FONT 8, "MS Shell Dlg"
+#define MY_DENSE_FONT MY_FONT
+#endif
 
 #define MY_MODAL_DIALOG_POSTFIX  0, 0, xs, ys  MY_MODAL_DIALOG_STYLE  MY_FONT
 

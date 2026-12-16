@@ -335,6 +335,7 @@ HRESULT CPanel::BindToPathAndRefresh(const UString &path)
 void CPanel::SetBookmark(unsigned index)
 {
   _appState->FastFolders.SetString(index, _currentFolderPrefix);
+  RefreshTitleAlways();
 }
 
 void CPanel::OpenBookmark(unsigned index)
@@ -996,7 +997,7 @@ void CPanel::OpenParentFolder()
 }
 
 
-void CPanel::CloseOneLevel()
+void CPanel::CloseOneLevel(bool updateNested)
 {
   ReleaseFolder();
   _library.Free();
@@ -1007,16 +1008,21 @@ void CPanel::CloseOneLevel()
     _library.Attach(link.Library.Detach());
   }
   if (_parentFolders.Size() > 1)
-    OpenParentArchiveFolder();
+  {
+    if (updateNested)
+      OpenParentArchiveFolder();
+    else
+      _parentFolders.Back().DeleteDirAndFile();
+  }
   _parentFolders.DeleteBack();
   if (_parentFolders.IsEmpty())
     _flatMode = _flatModeForDisk;
 }
 
-void CPanel::CloseOpenFolders()
+void CPanel::CloseOpenFolders(bool updateNested)
 {
   while (!_parentFolders.IsEmpty())
-    CloseOneLevel();
+    CloseOneLevel(updateNested);
   _flatMode = _flatModeForDisk;
   ReleaseFolder();
   _library.Free();

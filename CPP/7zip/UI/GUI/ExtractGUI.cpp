@@ -219,6 +219,9 @@ HRESULT ExtractGUI(
       dialog.PathMode = options.PathMode;
       dialog.PathMode_Force = options.PathMode_Force;
       dialog.ElimDup = options.ElimDup;
+      #if defined(PAWZIP_GUI) && !defined(UNDER_CE) && !defined(Z7_SFX)
+      dialog.SmartExtract = options.OutDirMode == NExtractOutDirMode::k_Smart;
+      #endif
 
       if (archivePathsFull.Size() == 1)
         dialog.ArcPath = archivePathsFull[0];
@@ -238,6 +241,10 @@ HRESULT ExtractGUI(
       options.OverwriteMode = dialog.OverwriteMode;
       options.PathMode = dialog.PathMode;
       options.ElimDup = dialog.ElimDup;
+      if (dialog.SmartExtract)
+        options.OutDirMode = NExtractOutDirMode::k_Smart;
+      else if (options.OutDirMode == NExtractOutDirMode::k_Smart)
+        options.OutDirMode = NExtractOutDirMode::k_Direct;
       
       #ifndef Z7_SFX
       // options.NtOptions.AltStreams = dialog.AltStreams;

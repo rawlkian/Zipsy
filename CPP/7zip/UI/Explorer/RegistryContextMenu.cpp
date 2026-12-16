@@ -7,6 +7,7 @@
 #include "../../../Windows/Registry.h"
 
 #include "RegistryContextMenu.h"
+#include "ShellIdentity.h"
 
 using namespace NWindows;
 using namespace NRegistry;
@@ -17,16 +18,16 @@ using namespace NRegistry;
 // CLISID (and Approved ?) items are separated for 32-bit and 64-bit code.
 // shellex items shared by 32-bit and 64-bit code?
 
-#define k_Clsid_A "{23170F69-40C1-278A-1000-000100020000}"
+#define k_Clsid_A Z7_SHELL_CLSID
 
 static LPCTSTR const k_Clsid = TEXT(k_Clsid_A);
-static LPCTSTR const k_ShellExtName = TEXT("7-Zip Shell Extension");
+static LPCTSTR const k_ShellExtName = TEXT(Z7_UI_PRODUCT_NAME) TEXT(" Shell Extension");
 
 static LPCTSTR const k_Approved = TEXT("Software\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Approved");
 static LPCTSTR const k_Inproc = TEXT("InprocServer32");
 
-static LPCSTR const k_KeyPostfix_ContextMenu = "\\shellex\\ContextMenuHandlers\\7-Zip";
-static LPCSTR const k_KeyPostfix_DragDrop    = "\\shellex\\DragDropHandlers\\7-Zip";
+static LPCSTR const k_KeyPostfix_ContextMenu = "\\shellex\\ContextMenuHandlers\\" Z7_UI_PRODUCT_NAME;
+static LPCSTR const k_KeyPostfix_DragDrop    = "\\shellex\\DragDropHandlers\\" Z7_UI_PRODUCT_NAME;
 
 static LPCSTR const k_KeyName_File      = "*";
 static LPCSTR const k_KeyName_Folder    = "Folder";
@@ -98,13 +99,11 @@ static LONG MyRegistry_DeleteKey_HKCR(LPCTSTR name, UInt32 wow)
 
 // static NSynchronization::CCriticalSection g_CS;
 
-static AString Get_ContextMenuHandler_KeyName(LPCSTR keyName)
-  { return (AString)keyName + k_KeyPostfix_ContextMenu; }
-
-/*
-static CSysString Get_DragDropHandler_KeyName(LPCTSTR keyName)
-  { return (AString)keyName + k_KeyPostfix_DragDrop); }
-*/
+static AString GetHandlerKeyName(unsigned type, unsigned item)
+{
+  return AString(k_shellex_Prefixes[item]) +
+      (type == 0 ? k_KeyPostfix_ContextMenu : k_KeyPostfix_DragDrop);
+}
 
 static bool CheckHandlerCommon(const AString &keyName, UInt32 wow)
 {
@@ -117,36 +116,26 @@ static bool CheckHandlerCommon(const AString &keyName, UInt32 wow)
   return StringsAreEqualNoCase_Ascii(value, k_Clsid_A);
 }
 
-bool CheckContextMenuHandler(const UString &path, UInt32 wow)
+static LONG ReadServerPath(UString &path, UInt32 wow)
 {
-  // NSynchronization::CCriticalSectionLock lock(g_CS);
-
-  CSysString s ("CLSID\\");
-  s += k_Clsid_A;
-  s += "\\InprocServer32";
-  
-  {
-    NRegistry::CKey key;
-    if (key.Open(HKEY_CLASSES_ROOT, s, KEY_READ | wow) != ERROR_SUCCESS)
-      return false;
-    UString regPath;
-    if (key.QueryValue(NULL, regPath) != ERROR_SUCCESS)
-      return false;
-    if (!path.IsEqualTo_NoCase(regPath))
-      return false;
-  }
-  
-  return
-       CheckHandlerCommon(Get_ContextMenuHandler_KeyName(k_KeyName_File), wow);
-  /*
-    && CheckHandlerCommon(Get_ContextMenuHandler_KeyName(k_KeyName_Directory), wow)
-    // && CheckHandlerCommon(Get_ContextMenuHandler_KeyName(k_KeyName_Folder))
-
-    && CheckHandlerCommon(Get_DragDropHandler_KeyName(k_KeyName_Directory), wow)
-    && CheckHandlerCommon(Get_DragDropHandler_KeyName(k_KeyName_Drive), wow);
-  */
+  const CSysString name = CSysString("CLSID\\") + k_Clsid + TEXT("\\InprocServer32");
+  CKey key;
+  const LONG res = key.Open(HKEY_CLASSES_ROOT, name, KEY_READ | wow);
+  return res == ERROR_SUCCESS ? key.QueryValue(NULL, path) : res;
 }
 
+bool CheckContextMenuHandler(const UString &path, UInt32 wow)
+{
+  UString registeredPath;
+  if (ReadServerPath(registeredPath, wow) != ERROR_SUCCESS || !path.IsEqualTo_NoCase(registeredPath))
+    return false;
+
+  for (unsigned type = 0; type < 2; ++type)
+    for (unsigned item = 0; item < Z7_ARRAY_SIZE(k_shellex_Prefixes); ++item)
+      if (k_shellex_Statuses[type][item] && !CheckHandlerCommon(GetHandlerKeyName(type, item), wow))
+        return false;
+  return true;
+}
 
 static LONG MyCreateKey(CKey &key, HKEY parentKey, LPCTSTR keyName, UInt32 wow)
 {
@@ -156,70 +145,80 @@ static LONG MyCreateKey(CKey &key, HKEY parentKey, LPCTSTR keyName, UInt32 wow)
 
 LONG SetContextMenuHandler(bool setMode, const UString &path, UInt32 wow)
 {
-  // NSynchronization::CCriticalSectionLock lock(g_CS);
-
   INIT_REG_WOW
 
-  LONG res;
-
-  {
-  CSysString s ("CLSID\\");
-  s += k_Clsid_A;
-
+  const CSysString clsid = CSysString("CLSID\\") + k_Clsid;
   if (setMode)
   {
-    {
-      CKey key;
-      res = MyCreateKey(key, HKEY_CLASSES_ROOT, s, wow);
-      if (res == ERROR_SUCCESS)
-      {
-        key.SetValue(NULL, k_ShellExtName);
-        CKey keyInproc;
-        res = MyCreateKey(keyInproc, key, k_Inproc, wow);
-        if (res == ERROR_SUCCESS)
-        {
-          res = keyInproc.SetValue(NULL, path);
-          keyInproc.SetValue(TEXT("ThreadingModel"), TEXT("Apartment"));
-        }
-      }
-    }
-    
-    {
-      CKey key;
-      if (MyCreateKey(key, HKEY_LOCAL_MACHINE, k_Approved, wow) == ERROR_SUCCESS)
-        key.SetValue(k_Clsid, k_ShellExtName);
-    }
+    CKey clsidKey, serverKey;
+    LONG res = MyCreateKey(clsidKey, HKEY_CLASSES_ROOT, clsid, wow);
+    if (res == ERROR_SUCCESS)
+      res = clsidKey.SetValue(NULL, k_ShellExtName);
+    if (res == ERROR_SUCCESS)
+      res = MyCreateKey(serverKey, clsidKey, k_Inproc, wow);
+    if (res == ERROR_SUCCESS)
+      res = serverKey.SetValue(TEXT("ThreadingModel"), TEXT("Apartment"));
+    if (res == ERROR_SUCCESS)
+      res = serverKey.SetValue(NULL, path);
+    if (res != ERROR_SUCCESS)
+      return res;
+
+    // The Approved list is optional unless Explorer policy requires it.
+    CKey approved;
+    if (MyCreateKey(approved, HKEY_LOCAL_MACHINE, k_Approved, wow) == ERROR_SUCCESS)
+      approved.SetValue(k_Clsid, k_ShellExtName);
   }
   else
   {
-    CSysString s2 (s);
-    s2 += "\\InprocServer32";
-
-    MyRegistry_DeleteKey_HKCR(s2, wow);
-    res = MyRegistry_DeleteKey_HKCR(s, wow);
-  }
-  }
-
-  // shellex items probably are shared beween 32-bit and 64-bit apps. So we don't delete items for delete operation.
-  if (setMode)
-  for (unsigned i = 0; i < 2; i++)
-  {
-    for (unsigned k = 0; k < Z7_ARRAY_SIZE(k_shellex_Prefixes); k++)
+    UString registeredPath;
+    LONG res = ReadServerPath(registeredPath, wow);
+    if (res != ERROR_SUCCESS && res != ERROR_FILE_NOT_FOUND && res != ERROR_PATH_NOT_FOUND)
+      return res;
+    if (res == ERROR_SUCCESS)
     {
-      CSysString s (k_shellex_Prefixes[k]);
-      s += (i == 0 ? k_KeyPostfix_ContextMenu : k_KeyPostfix_DragDrop);
-      if (k_shellex_Statuses[i][k])
+      if (!path.IsEqualTo_NoCase(registeredPath))
+        return ERROR_FILE_NOT_FOUND;
+      res = MyRegistry_DeleteKey_HKCR(clsid + TEXT("\\InprocServer32"), wow);
+      if (res != ERROR_SUCCESS)
+        return res;
+    }
+    MyRegistry_DeleteKey_HKCR(clsid, wow);
+
+    // Handler keys can be shared between registry views.
+    if (ReadServerPath(registeredPath, KEY_WOW64_32KEY) == ERROR_SUCCESS ||
+        ReadServerPath(registeredPath, KEY_WOW64_64KEY) == ERROR_SUCCESS)
+      return ERROR_SUCCESS;
+
+    CKey approved;
+    if (approved.Open(HKEY_LOCAL_MACHINE, k_Approved, KEY_SET_VALUE | wow) == ERROR_SUCCESS)
+      approved.DeleteValue(k_Clsid);
+  }
+
+  for (unsigned type = 0; type < 2; ++type)
+    for (unsigned item = 0; item < Z7_ARRAY_SIZE(k_shellex_Prefixes); ++item)
+    {
+      if (!k_shellex_Statuses[type][item])
+        continue;
+      const CSysString name (GetHandlerKeyName(type, item));
+      LONG res;
+      if (setMode)
       {
         CKey key;
-        MyCreateKey(key, HKEY_CLASSES_ROOT, s, wow);
-        key.SetValue(NULL, k_Clsid);
+        res = MyCreateKey(key, HKEY_CLASSES_ROOT, name, wow);
+        if (res == ERROR_SUCCESS)
+          res = key.SetValue(NULL, k_Clsid);
       }
       else
-        MyRegistry_DeleteKey_HKCR(s, wow);
+      {
+        if (!CheckHandlerCommon(GetHandlerKeyName(type, item), wow))
+          continue;
+        res = MyRegistry_DeleteKey_HKCR(name, wow);
+      }
+      if (res != ERROR_SUCCESS)
+        return res;
     }
-  }
 
-  return res;
+  return ERROR_SUCCESS;
 }
 
 #endif

@@ -1,4 +1,4 @@
-/* 7zipInstall.c - 7-Zip Installer
+/* 7zipInstall.c - Originium Installer
 : Igor Pavlov : Public domain */
 
 #include "Precomp.h"
@@ -56,9 +56,9 @@ typedef enum {
 #define Z7_7ZIP_CUR_VER ((MY_VER_MAJOR << 16) | MY_VER_MINOR)
 #define Z7_7ZIP_DLL_VER_COMPAT ((16 << 16) | 3)
 
-static LPCSTR const k_7zip = "7-Zip";
+static LPCSTR const k_7zip = "Originium";
 
-static LPCWSTR const k_Reg_Software_7zip = L"Software\\7-Zip";
+static LPCWSTR const k_Reg_Software_7zip = L"Software\\Pawzip";
 
 // #define Z7_64BIT_INSTALLER 1
 
@@ -66,7 +66,7 @@ static LPCWSTR const k_Reg_Software_7zip = L"Software\\7-Zip";
   #define Z7_64BIT_INSTALLER 1
 #endif
 
-#define k_7zip_with_Ver_base L"7-Zip " LLL(MY_VERSION)
+#define k_7zip_with_Ver_base L"Originium " LLL(MY_VERSION)
 
 #ifdef Z7_64BIT_INSTALLER
 
@@ -76,7 +76,9 @@ static LPCWSTR const k_Reg_Software_7zip = L"Software\\7-Zip";
     #define k_Postfix  L" (arm64)"
   #else
     #define k_Postfix  L" (x64)"
-    #define USE_7ZIP_32_DLL
+    #ifdef PAWZIP_INCLUDE_X86_SHELL
+      #define USE_7ZIP_32_DLL
+    #endif
   #endif
 #else
   #if defined(_M_ARM64) || defined(_M_ARM)
@@ -118,7 +120,7 @@ static LPCWSTR const k_Reg_Path32 = L"Path"
 #endif
 #endif
 
-#define k_7zip_CLSID L"{23170F69-40C1-278A-1000-000100020000}"
+#define k_7zip_CLSID L"{B5BA339B-4C3C-4A36-B46A-829F5BC30986}"
 
 static LPCWSTR const k_Reg_CLSID_7zip = L"CLSID\\" k_7zip_CLSID;
 static LPCWSTR const k_Reg_CLSID_7zip_Inproc = L"CLSID\\" k_7zip_CLSID L"\\InprocServer32";
@@ -618,9 +620,9 @@ static LPCWSTR FindSubString(LPCWSTR s1, const char *s2)
 static void Set7zipPostfix(WCHAR *s)
 {
   NormalizePrefix(s);
-  if (FindSubString(s, "7-Zip"))
+  if (FindSubString(s, "Originium"))
     return;
-  CatAscii(s, "7-Zip\\");
+  CatAscii(s, "Originium\\");
 }
     
 
@@ -825,12 +827,12 @@ static void SetShellProgramsGroup(HWND hwndOwner)
       for (k = 0; k < 2; k++)
       {
         CpyAscii(link + baseLen, k == 0 ?
-            "7-Zip File Manager.lnk" :
-            "7-Zip Help.lnk"
+            "Originium File Manager.lnk" :
+            "Originium Help.lnk"
            );
         wcscpy(destPath, path);
         CatAscii(destPath, k == 0 ?
-            "7zFM.exe" :
+            "Originium.exe" :
             "7-zip.chm");
         
         if (i == 0)
@@ -848,7 +850,7 @@ static void SetShellProgramsGroup(HWND hwndOwner)
 }
 
 static LPCWSTR const k_Shell_Approved = L"Software\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Approved";
-static LPCWSTR const k_7zip_ShellExtension = L"7-Zip Shell Extension";
+static LPCWSTR const k_7zip_ShellExtension = L"Originium Shell Extension";
 
 static void WriteCLSID(void)
 {
@@ -865,7 +867,7 @@ static void WriteCLSID(void)
   {
     WCHAR destPath[MAX_PATH + 40];
     wcscpy(destPath, path);
-    CatAscii(destPath, "7-zip32.dll");
+    CatAscii(destPath, "Originium.Shell32.dll");
     /* res = */ MyRegistry_SetString(destKey, NULL, destPath);
     /* res = */ MyRegistry_SetString(destKey, L"ThreadingModel", L"Apartment");
     // DeleteRegValue(destKey, L"InprocServer32");
@@ -884,7 +886,7 @@ static void WriteCLSID(void)
   {
     WCHAR destPath[MAX_PATH + 40];
     wcscpy(destPath, path);
-    CatAscii(destPath, "7-zip.dll");
+    CatAscii(destPath, "Originium.Shell.dll");
     /* res = */ MyRegistry_SetString(destKey, NULL, destPath);
     /* res = */ MyRegistry_SetString(destKey, L"ThreadingModel", L"Apartment");
     // DeleteRegValue(destKey, L"InprocServer32");
@@ -909,7 +911,7 @@ static void WriteShellEx(void)
   for (i = 0; i < Z7_ARRAY_SIZE(k_ShellEx_Items); i++)
   {
     CpyAscii(destPath, k_ShellEx_Items[i]);
-    CatAscii(destPath, "\\7-Zip");
+    CatAscii(destPath, "\\Originium");
 
     #ifdef USE_7ZIP_32_DLL
     MyRegistry_CreateKeyAndVal_32(HKEY_CLASSES_ROOT, destPath, NULL, k_7zip_CLSID);
@@ -924,11 +926,11 @@ static void WriteShellEx(void)
 
 
   wcscpy(destPath, path);
-  CatAscii(destPath, "7zFM.exe");
+  CatAscii(destPath, "Originium.exe");
   
   {
     HKEY destKey = 0;
-    LONG res = MyRegistry_CreateKey(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\7zFM.exe", &destKey);
+    LONG res = MyRegistry_CreateKey(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\Originium.exe", &destKey);
     if (res == ERROR_SUCCESS)
     {
       MyRegistry_SetString(destKey, NULL, destPath);
@@ -940,7 +942,7 @@ static void WriteShellEx(void)
   
   {
     HKEY destKey = 0;
-    LONG res = MyRegistry_CreateKey(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\7-Zip", &destKey);
+    LONG res = MyRegistry_CreateKey(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Pawzip", &destKey);
     if (res == ERROR_SUCCESS)
     {
       MyRegistry_SetString(destKey, L"DisplayName", k_7zip_with_Ver_str);
@@ -950,7 +952,7 @@ static void WriteShellEx(void)
 
       destPath[0] = '\"';
       wcscpy(destPath + 1, path);
-      CatAscii(destPath, "Uninstall.exe\"");
+      CatAscii(destPath, "Originium.Uninstall.exe\"");
       MyRegistry_SetString(destKey, L"UninstallString", destPath);
 
       CatAscii(destPath, " /S");
@@ -1491,9 +1493,9 @@ if (res == SZ_OK)
               continue;
             }
             
-            if (FindSubString(temp, "7-zip.dll")
+            if (FindSubString(temp, "Originium.Shell.dll")
                 #ifdef USE_7ZIP_32_DLL
-                || FindSubString(temp, "7-zip32.dll")
+                || FindSubString(temp, "Originium.Shell32.dll")
                 #endif
                 )
             {

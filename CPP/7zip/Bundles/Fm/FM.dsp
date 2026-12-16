@@ -2149,7 +2149,7 @@ SOURCE=..\..\IProgress.h
 # End Group
 # Begin Source File
 
-SOURCE=..\..\UI\FileManager\7zFM.exe.manifest
+SOURCE=..\..\UI\FileManager\Originium.exe.manifest
 # End Source File
 # Begin Source File
 

@@ -1,0 +1,77 @@
+<Window x:Class="Originium.ImagePreviewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Originium"
+        Title="图片预览" Width="900" Height="680" MinWidth="480" MinHeight="360"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource Raised}" Foreground="{DynamicResource Ink}"
+        FontFamily="Segoe UI Variable Text, Microsoft YaHei UI" FontSize="13"
+        PreviewKeyDown="PreviewKey" PreviewMouseWheel="PreviewWheel">
+    <Window.Resources>
+        <Style x:Key="PreviewScrollBar" TargetType="ScrollBar" BasedOn="{StaticResource FlatScrollBar}">
+            <Setter Property="Width" Value="14"/>
+            <Style.Triggers>
+                <Trigger Property="Orientation" Value="Horizontal">
+                    <Setter Property="Width" Value="Auto"/>
+                    <Setter Property="Height" Value="14"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="PreviewScrollViewer" TargetType="ScrollViewer" BasedOn="{StaticResource FlatScrollViewer}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollViewer">
+                        <Grid Background="{TemplateBinding Background}">
+                            <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" CanContentScroll="{TemplateBinding CanContentScroll}"
+                                                    Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" ClipToBounds="True"/>
+                            <ScrollBar x:Name="PART_VerticalScrollBar" Grid.Column="1" Orientation="Vertical" Scroll="PreviewScroll"
+                                       Style="{StaticResource PreviewScrollBar}" Maximum="{TemplateBinding ScrollableHeight}"
+                                       ViewportSize="{TemplateBinding ViewportHeight}" Value="{Binding VerticalOffset, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"
+                                       Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"/>
+                            <ScrollBar x:Name="PART_HorizontalScrollBar" Grid.Row="1" Orientation="Horizontal" Scroll="PreviewScroll"
+                                       Style="{StaticResource PreviewScrollBar}" Maximum="{TemplateBinding ScrollableWidth}"
+                                       ViewportSize="{TemplateBinding ViewportWidth}" Value="{Binding HorizontalOffset, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"
+                                       Visibility="{TemplateBinding ComputedHorizontalScrollBarVisibility}"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+    <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="48"/><RowDefinition Height="*"/><RowDefinition Height="34"/></Grid.RowDefinitions>
+        <Border Background="{DynamicResource ToolbarSurface}" BorderBrush="{DynamicResource Divider}" BorderThickness="0,0,0,1">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Button x:Name="PreviousButton" Width="30" Height="28" Padding="0" ToolTip="上一张（滚轮向上）" Click="PreviousClick">
+                        <local:KubaiIcon NameKey="ChevronLeft" Width="15" Height="15"/>
+                    </Button>
+                    <TextBlock x:Name="PositionLabel" Width="60" TextAlignment="Center" VerticalAlignment="Center"/>
+                    <Button x:Name="NextButton" Width="30" Height="28" Padding="0" ToolTip="下一张（滚轮向下）" Click="NextClick">
+                        <local:KubaiIcon NameKey="ChevronRight" Width="15" Height="15"/>
+                    </Button>
+                    <Border Width="1" Height="18" Background="{DynamicResource Divider}" Margin="12,0"/>
+                    <Button Content="−" Width="30" Height="28" Padding="0" ToolTip="缩小（Ctrl + -）" Click="ZoomOutClick"/>
+                    <TextBlock x:Name="ZoomLabel" Width="52" TextAlignment="Center" VerticalAlignment="Center"/>
+                    <Button Content="+" Width="30" Height="28" Padding="0" ToolTip="放大（Ctrl + +）" Click="ZoomInClick"/>
+                    <Button Content="适应" Margin="8,0,0,0" Height="28" Padding="7,0" ToolTip="适应窗口（Ctrl + 0）" Click="FitClick"/>
+            </StackPanel>
+        </Border>
+        <ScrollViewer x:Name="ImageScroll" Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                      Style="{StaticResource PreviewScrollViewer}" Margin="0,0,8,0"
+                      SizeChanged="ImageViewportChanged" Background="{DynamicResource Pane}">
+            <Grid x:Name="ImageHost">
+                <Image x:Name="PreviewImage" Stretch="Fill" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       MouseLeftButtonDown="ImagePointerDown" MouseMove="ImagePointerMove"
+                       MouseLeftButtonUp="ImagePointerUp" LostMouseCapture="ImagePointerLostCapture"/>
+            </Grid>
+        </ScrollViewer>
+        <TextBlock x:Name="PreviewStatus" Grid.Row="1" Text="正在读取图片…" HorizontalAlignment="Center"
+                   VerticalAlignment="Center" IsHitTestVisible="False" Foreground="{DynamicResource Muted}"/>
+        <Border Grid.Row="2" Background="{DynamicResource ToolbarSurface}" BorderBrush="{DynamicResource Divider}" BorderThickness="0,1,0,0">
+            <TextBlock Text="拖动图片平移  ·  滚轮切换图片  ·  Ctrl + 滚轮缩放  ·  空格或 Esc 关闭" VerticalAlignment="Center"
+                       Margin="14,0" FontSize="11" Foreground="{DynamicResource Muted}"/>
+        </Border>
+    </Grid>
+</Window>

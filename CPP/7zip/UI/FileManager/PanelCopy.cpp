@@ -1,11 +1,14 @@
 /// PanelCopy.cpp
 
 #include "StdAfx.h"
+#include "../Common/ProductName.h"
 
 #include "../Common/ZipRegistry.h"
+#include "../Common/ExtractingFilePath.h"
 
 #include "../GUI/HashGUI.h"
 
+#include "BrowseDialog.h"
 #include "FSFolder.h"
 #include "ExtractCallback.h"
 #include "LangUtils.h"
@@ -183,8 +186,10 @@ HRESULT CPanel::CopyTo(CCopyToOptions &options,
     const CRecordVector<UInt32> &indices,
     UStringVector *messages,
     bool &usePassword, UString &password,
-    const UStringVector *filePaths)
+    const UStringVector *filePaths, IFolderOperations *sourceOperations)
 {
+  if (!sourceOperations)
+    sourceOperations = _folderOperations;
   if (options.NeedRegistryZone && !options.testMode)
   {
     CContextMenuInfo ci;
@@ -204,7 +209,7 @@ HRESULT CPanel::CopyTo(CCopyToOptions &options,
   }
   
   if (!filePaths)
-  if (!_folderOperations)
+  if (!sourceOperations)
   {
     const UString errorMessage = LangString(IDS_OPERATION_IS_NOT_SUPPORTED);
     if (options.showErrorMessages)
@@ -295,7 +300,7 @@ HRESULT CPanel::CopyTo(CCopyToOptions &options,
       title = LangString(titleID);
   }
 
-  const UString progressWindowTitle ("7-Zip"); // LangString(IDS_APP_TITLE);
+  const UString progressWindowTitle (Z7_UI_PRODUCT_NAME); // LangString(IDS_APP_TITLE);
   
   extracter.MainWindow = GetParent();
   extracter.MainTitle = progressWindowTitle;
@@ -308,7 +313,7 @@ HRESULT CPanel::CopyTo(CCopyToOptions &options,
   if (!filePaths)
   {
     extracter.Indices = indices;
-    extracter.FolderOperations = _folderOperations;
+    extracter.FolderOperations = sourceOperations;
   }
 
   extracter.ExtractCallbackSpec->PasswordIsDefined = usePassword;
@@ -336,6 +341,120 @@ HRESULT CPanel::CopyTo(CCopyToOptions &options,
   RefreshTitleAlways();
   return res;
 }
+
+
+#ifndef UNDER_CE
+HRESULT CPanel::PrepareSmartExtractFolder(UString &target, unsigned itemCount) const
+{
+  NWindows::NFile::NName::NormalizeDirPathPrefix(target);
+  if (itemCount <= 1)
+    return S_OK;
+  const CFolderLink &link = _parentFolders.Back();
+  const UString &arcPath = link.RelPath.IsEmpty() ? link.VirtualPath : link.RelPath;
+  const UString fileName(arcPath.Ptr((unsigned)(arcPath.ReverseFind_PathSepar() + 1)));
+  FString folder = us2fs(target);
+  RINOK(CreateSmartExtractFolder(folder, GetSubFolderNameForExtract(fileName)))
+  target = fs2us(folder);
+  return S_OK;
+}
+
+HRESULT CPanel::ExtractCompact(ECompactExtractMode mode, UInt32 itemIndex)
+{
+  using namespace NWindows::NFile;
+  if (!CanExtractCompact())
+    return E_NOINTERFACE;
+
+  CDisableTimerProcessing disableTimer(*this);
+  CRecordVector<UInt32> indices;
+  if (itemIndex == kParentIndex_UInt32)
+    Get_ItemIndices_Operated(indices);
+  else
+    indices.Add(itemIndex);
+
+  CMyComPtr<IFolderOperations> sourceOperations;
+  if (indices.IsEmpty())
+  {
+    CMyComPtr<IFolderFolder> root = _folder;
+    while (!GetFolderPath(root).IsEmpty())
+    {
+      CMyComPtr<IFolderFolder> parent;
+      RINOK(root->BindToParentFolder(&parent))
+      if (!parent)
+        return E_FAIL;
+      root = parent;
+    }
+    CMyComPtr<IFolderClone> clone;
+    RINOK(root.QueryInterface(IID_IFolderClone, &clone))
+    CMyComPtr<IFolderFolder> source;
+    RINOK(clone->Clone(&source))
+    if (!source)
+      return E_FAIL;
+    CMyComPtr<IFolderSetFlatMode> flat;
+    if (source.QueryInterface(IID_IFolderSetFlatMode, &flat) == S_OK)
+      RINOK(flat->SetFlatMode(0))
+    RINOK(source->LoadItems())
+    UInt32 count = 0;
+    RINOK(source->GetNumberOfItems(&count))
+    if (count == 0)
+      return S_OK;
+    indices.ClearAndSetSize(count);
+    for (UInt32 i = 0; i < count; ++i)
+      indices[i] = i;
+    RINOK(source.QueryInterface(IID_IFolderOperations, &sourceOperations))
+  }
+
+  UString diskPath = fs2us(_parentFolders[0].FilePath);
+  if (ArchiveEdit && ArchiveEdit->Working.IsEqualTo_NoCase(diskPath))
+    diskPath = ArchiveEdit->Original;
+  UString target = diskPath.Left((unsigned)(diskPath.ReverseFind_PathSepar() + 1));
+  if (target.IsEmpty())
+    return E_FAIL;
+
+  const CFolderLink &link = _parentFolders.Back();
+  if (mode == kCompactExtractSmart)
+  {
+    const HRESULT planned = PrepareSmartExtractFolder(target, indices.Size());
+    if (planned == E_ACCESSDENIED)
+    {
+      UString choice;
+      if (!MyBrowseForFolder(_mainWindow, LangString(IDS_COPY_TO), target, choice))
+        return E_ABORT;
+      target = choice;
+      RINOK(PrepareSmartExtractFolder(target, indices.Size()))
+    }
+    else
+    {
+      RINOK(planned)
+    }
+  }
+  else if (mode == kCompactExtractChoose)
+  {
+    UString choice;
+    if (!MyBrowseForFolder(_mainWindow, LangString(IDS_COPY_TO), target, choice))
+      return E_ABORT;
+    target = choice;
+  }
+
+  if (!NDir::CreateComplexDir(us2fs(target)))
+  {
+    const DWORD error = ::GetLastError();
+    if (mode == kCompactExtractChoose || error != ERROR_ACCESS_DENIED)
+      return error ? HRESULT_FROM_WIN32(error) : E_FAIL;
+    UString choice;
+    if (!MyBrowseForFolder(_mainWindow, LangString(IDS_COPY_TO), target, choice))
+      return E_ABORT;
+    target = choice;
+  }
+  NName::NormalizeDirPathPrefix(target);
+
+  CCopyToOptions options;
+  options.folder = target;
+  options.showErrorMessages = true;
+  bool usePassword = link.UsePassword;
+  UString password = link.Password;
+  return CopyTo(options, indices, NULL, usePassword, password, NULL, sourceOperations);
+}
+#endif
 
 
 struct CThreadUpdate
@@ -396,7 +515,7 @@ HRESULT CPanel::CopyFrom(bool moveMode, const UString &folderPrefix, const UStri
   updater.UpdateCallbackSpec->ProgressDialog = &updater.ProgressDialog;
 
   const UString title = LangString(IDS_COPYING);
-  const UString progressWindowTitle ("7-Zip"); // LangString(IDS_APP_TITLE);
+  const UString progressWindowTitle (Z7_UI_PRODUCT_NAME); // LangString(IDS_APP_TITLE);
 
   updater.ProgressDialog.MainWindow = GetParent();
   updater.ProgressDialog.MainTitle = progressWindowTitle;
@@ -422,11 +541,17 @@ HRESULT CPanel::CopyFrom(bool moveMode, const UString &folderPrefix, const UStri
     updater.FileNamePointers.AddInReserved(updater.FileNames[i]);
 
   {
+    #ifndef UNDER_CE
+    CArchiveUndoCapture undo(*this, !moveMode);
+    #endif
     NWindows::CThread thread;
     const WRes wres = thread.Create(CThreadUpdate::MyThreadFunction, &updater);
     if (wres != 0)
       return HRESULT_FROM_WIN32(wres);
     updater.ProgressDialog.Create(title, thread, GetParent());
+    #ifndef UNDER_CE
+    undo.Commit(updater.Result);
+    #endif
   }
 
   if (messages)

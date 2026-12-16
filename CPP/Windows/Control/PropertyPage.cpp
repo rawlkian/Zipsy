@@ -7,6 +7,7 @@
 #endif
 
 #include "PropertyPage.h"
+#include "PawzipCaption.h"
 
 extern HINSTANCE g_hInstance;
 #ifndef _UNICODE
@@ -32,7 +33,18 @@ APIENTRY MyProperyPageProcedure(HWND dialogHWND, UINT message, WPARAM wParam, LP
     return FALSE;
   if (message == WM_INITDIALOG)
     dialog->Attach(dialogHWND);
-  try { return BoolToBOOL(dialog->OnMessage(message, wParam, lParam)); }
+  try
+  {
+    const BOOL handled = BoolToBOOL(dialog->OnMessage(message, wParam, lParam));
+    #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+    if (message == WM_INITDIALOG && ::IsWindow(dialogHWND))
+    {
+      NPawzipStyle::CenterDialogEdits(dialogHWND);
+      NPawzipStyle::InstallPropertyPageMaterial(dialogHWND);
+    }
+    #endif
+    return handled;
+  }
   catch(...) { return TRUE; }
 }
 
@@ -69,6 +81,18 @@ PROPSHEETHEADER fields depend from
 #define my_compatib_PROPSHEETPAGEA PROPSHEETPAGEA
 #endif
 #define my_compatib_PROPSHEETPAGEW PROPSHEETPAGEW
+#endif
+
+#if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+static int CALLBACK StylePropertySheet(HWND window, UINT message, LPARAM)
+{
+  if (message == PSCB_INITIALIZED)
+  {
+    NPawzipStyle::InstallDialogCaption(window);
+    NPawzipStyle::InstallPropertySheetMaterial(window);
+  }
+  return 0;
+}
 #endif
 
 INT_PTR MyPropertySheet(const CObjectVector<CPageInfo> &pagesInfo, HWND hwndParent, const UString &title)
@@ -142,7 +166,12 @@ INT_PTR MyPropertySheet(const CObjectVector<CPageInfo> &pagesInfo, HWND hwndPare
     sheet.nPages = pagesA.Size();
     sheet.nStartPage = 0;
     sheet.ppsp = (LPCPROPSHEETPAGEA)(const void *)pagesA.ConstData();
+    #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+    sheet.dwFlags |= PSH_USECALLBACK;
+    sheet.pfnCallback = StylePropertySheet;
+    #else
     sheet.pfnCallback = NULL;
+    #endif
     return ::PropertySheetA(&sheet);
   }
   else
@@ -157,7 +186,12 @@ INT_PTR MyPropertySheet(const CObjectVector<CPageInfo> &pagesInfo, HWND hwndPare
     sheet.nPages = pagesW.Size();
     sheet.nStartPage = 0;
     sheet.ppsp = (LPCPROPSHEETPAGEW)(const void *)pagesW.ConstData();
+    #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+    sheet.dwFlags |= PSH_USECALLBACK;
+    sheet.pfnCallback = StylePropertySheet;
+    #else
     sheet.pfnCallback = NULL;
+    #endif
     return ::PropertySheetW(&sheet);
   }
 }

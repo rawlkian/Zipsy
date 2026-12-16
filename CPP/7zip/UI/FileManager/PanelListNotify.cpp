@@ -1,6 +1,8 @@
 // PanelListNotify.cpp
 
 #include "StdAfx.h"
+#include "../../../Windows/Control/PawzipStyle.h"
+#include "AtmosphericGlass.h"
 
 #include "resource.h"
 
@@ -15,7 +17,9 @@
 
 #include "App.h"
 #include "Panel.h"
+#include "SysIconUtils.h"
 #include "FormatUtils.h"
+#include "ToolbarGlyphs.h"
 
 using namespace NWindows;
 
@@ -215,6 +219,17 @@ LRESULT CPanel::SetItemText(LVITEMW &item)
     }
     return 0;
   }
+
+  #ifndef UNDER_CE
+  if (propID == kWorkspaceCompressionRatio)
+  {
+    double ratio;
+    if (GetItemCompressionRatio(realIndex, ratio))
+      _snwprintf(text, item.cchTextMax - 1, L"%.0f%%", ratio);
+    text[item.cchTextMax - 1] = 0;
+    return 0;
+  }
+  #endif
 
   /*
   // List-view in report-view in Windows 10 is slow (50+ ms) for page change.
@@ -556,6 +571,16 @@ bool CPanel::OnNotifyList(LPNMHDR header, LRESULT &result)
       {
         if (!_mySelectMode)
           OnItemChanged((LPNMLISTVIEW)header);
+        #ifndef UNDER_CE
+        const NMLISTVIEW &change = *(const NMLISTVIEW *)header;
+        if (((change.uOldState ^ change.uNewState) & LVIS_SELECTED) != 0
+            && this == &g_App.GetFocusedPanel())
+        {
+          g_App.QueueCompactActionsUpdate();
+          if (UsesWorkspaceArchiveRows())
+            ::InvalidateRect(ListView_GetHeader((HWND)_listView), NULL, FALSE);
+        }
+        #endif
         
         // Post_Refresh_StatusBar();
         /* 9.26: we don't call Post_Refresh_StatusBar.
@@ -674,6 +699,10 @@ bool CPanel::OnNotifyList(LPNMHDR header, LRESULT &result)
 
     case NM_CUSTOMDRAW:
     {
+      #ifndef UNDER_CE
+      if (!_workspaceHighContrast && _listViewMode == kListMode_Report)
+        return OnCustomDraw((LPNMLVCUSTOMDRAW)header, result);
+      #endif
       if (_mySelectMode || (_markDeletedItems && _thereAreDeletedItems))
         return OnCustomDraw((LPNMLVCUSTOMDRAW)header, result);
       break;
@@ -695,14 +724,204 @@ bool CPanel::OnNotifyList(LPNMHDR header, LRESULT &result)
   return false;
 }
 
+#ifndef UNDER_CE
+void CPanel::DrawWorkspaceArchiveRow(NMLVCUSTOMDRAW &draw, unsigned index, bool selected)
+{
+  using namespace NPawzipStyle;
+  const HWND list = _listView;
+  const HWND header = ListView_GetHeader(list);
+  HDC dc = draw.nmcd.hdc;
+  RECT row, area;
+  if (!ListView_GetItemRect(list, (int)draw.nmcd.dwItemSpec, &row, LVIR_BOUNDS))
+    return;
+  _listView.GetClientRect(&area);
+  const RECT card = {Scale(6), row.top + Scale(2), area.right - Scale(6), row.bottom - Scale(1)};
+  if (selected || (draw.nmcd.uItemState & CDIS_HOT))
+    DrawAtmosphere(list, dc, card, selected ? kAtmosphereFileSelected : kAtmosphereMenu, Scale(6));
+
+  const int saved = ::SaveDC(dc);
+  ::SetBkMode(dc, TRANSPARENT);
+  const bool directory = IsItem_Folder(index);
+  if (index != kParentIndex)
+  {
+    const int y = (row.top + row.bottom - Scale(12)) / 2;
+    const RECT box = {Scale(18), y, Scale(30), y + Scale(12)};
+    DrawWorkspaceCheckbox(dc, box, selected);
+  }
+  const COLORREF icon = directory ? ThemeColor(RGB(253, 224, 71), RGB(146, 103, 3),
+      RGB(255, 224, 77), RGB(135, 97, 0)) : AccentInk();
+  DrawPawzipToolbarGlyph(dc, directory ? kGlyphFolder : kGlyphDocument, Scale(44),
+      (row.top + row.bottom - Scale(14)) / 2, Scale(14), icon);
+
+  static const HFONT nameFont = CreateUiFont(13, FW_SEMIBOLD);
+  static const HFONT metadataFont = CreateUiFont(11);
+  for (unsigned i = 0; i < _visibleColumns.Size(); ++i)
+  {
+    RECT column;
+    if (!Header_GetItemRect(header, (int)i, &column))
+      continue;
+    ::MapWindowPoints(header, list, (POINT *)&column, 2);
+    column.top = row.top;
+    column.bottom = row.bottom;
+    column.right -= Scale(12);
+    const PROPID id = _visibleColumns[i].ID;
+    wchar_t text[768] = {};
+    LVITEMW item = {};
+    item.mask = LVIF_TEXT | LVIF_PARAM;
+    item.lParam = (LPARAM)(Int32)index;
+    item.iSubItem = (int)i;
+    item.pszText = text;
+    item.cchTextMax = Z7_ARRAY_SIZE(text);
+    SetItemText(item);
+    if (id == kpidName)
+    {
+      column.left += Scale(70);
+      RECT name = column;
+      name.top += Scale(7);
+      name.bottom = name.top + Scale(17);
+      ::SelectObject(dc, nameFont);
+      ::SetTextColor(dc, Ink());
+      ::DrawTextW(dc, text, -1, &name, DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+      if (index != kParentIndex)
+      {
+        NCOM::CPropVariant modified;
+        if (_folder->GetProperty(index, kpidMTime, &modified) == S_OK && modified.vt == VT_FILETIME)
+        {
+          UString date;
+          ConvertPropertyToString2(date, modified, kpidMTime, 2);
+          column.top = name.bottom;
+          column.bottom = column.top + Scale(14);
+          ::SelectObject(dc, metadataFont);
+          ::SetTextColor(dc, MutedInk());
+          ::DrawTextW(dc, date, -1, &column, DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+        }
+      }
+      continue;
+    }
+
+    if (id == kpidCRC && directory)
+      ::lstrcpynW(text, L"–", Z7_ARRAY_SIZE(text));
+    if ((id == kpidSize || id == kpidPackSize) && index != kParentIndex && text[0])
+    {
+      const UString size = FormatWorkspaceBytes(GetItem_UInt64Prop(index, id));
+      ::lstrcpynW(text, size, Z7_ARRAY_SIZE(text));
+    }
+    if (id == kWorkspaceCompressionRatio && index != kParentIndex)
+    {
+      double ratio = 0;
+      if (GetItemCompressionRatio(index, ratio) && column.right - column.left > Scale(79))
+      {
+        const int middle = (row.top + row.bottom) / 2;
+        RECT rail = {column.right - Scale(79), middle - Scale(2), column.right - Scale(39), middle + Scale(2)};
+        const COLORREF track = Blend(Workspace(), Ink(), 19);
+        RoundedMaterial(dc, rail, Scale(2), track, track, CLR_INVALID);
+        rail.right = rail.left + (int)((rail.right - rail.left) * MyMin(1.0, ratio / 100.0));
+        const COLORREF fill = ratio <= 45 ? RGB(110, 231, 183) : ratio <= 80 ? AccentInk() : RGB(251, 191, 36);
+        if (rail.right > rail.left)
+          Fill(dc, rail, fill);
+      }
+    }
+    ::SelectObject(dc, id == kpidCRC ? metadataFont : StyleFonts().Body);
+    ::SetTextColor(dc, id == kpidCRC || id == kpidPackSize ? MutedInk() : Ink());
+    ::DrawTextW(dc, text, -1, &column, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+  }
+  ::RestoreDC(dc, saved);
+}
+
+static COLORREF ReportSelectionColor(bool active)
+{
+  using namespace NPawzipStyle;
+  return active ? Selection() : Blend(Workspace(), Ink(), 6);
+}
+#endif
+
 bool CPanel::OnCustomDraw(LPNMLVCUSTOMDRAW lplvcd, LRESULT &result)
 {
   switch (lplvcd->nmcd.dwDrawStage)
   {
-  case CDDS_PREPAINT :
+  case CDDS_PREPAINT:
     result = CDRF_NOTIFYITEMDRAW;
+    #ifndef UNDER_CE
+    if (!_workspaceHighContrast)
+    {
+      RECT area;
+      _listView.GetClientRect(&area);
+      NPawzipStyle::DrawAtmosphere(_listView, lplvcd->nmcd.hdc, area, NPawzipStyle::kAtmosphereContent);
+      if (_listViewMode == kListMode_Report)
+        result |= CDRF_NOTIFYPOSTPAINT;
+    }
+    #endif
     return true;
-    
+
+  #ifndef UNDER_CE
+  case CDDS_POSTPAINT:
+  {
+    if (UsesWorkspaceArchiveRows())
+    {
+      result = CDRF_DODEFAULT;
+      return true;
+    }
+    using namespace NPawzipStyle;
+    const HWND list = _listView;
+    RECT client;
+    _listView.GetClientRect(&client);
+    RECT trailing;
+    const bool haveTrailing = _listView.GetReportTrailingArea(trailing);
+
+    const bool listFocused = ::GetFocus() == list;
+    const COLORREF selection = ReportSelectionColor(listFocused);
+    const bool showMarker = listFocused && ::GetScrollPos(list, SB_HORZ) <= 0;
+    const int first = ListView_GetTopIndex(list);
+    const int last = MyMin(_listView.GetItemCount(), first + ListView_GetCountPerPage(list) + 1);
+    for (int item = first; item < last; ++item)
+    {
+      RECT row;
+      if (!ListView_GetItemRect(list, item, &row, LVIR_BOUNDS))
+        continue;
+      const UINT state = ListView_GetItemState(list, item, LVIS_SELECTED | LVIS_FOCUSED);
+      bool selected = (state & LVIS_SELECTED) != 0;
+      if (_mySelectMode)
+      {
+        LVITEMW entry = {};
+        entry.mask = LVIF_PARAM;
+        entry.iItem = item;
+        selected = false;
+        if (::SendMessageW(list, LVM_GETITEMW, 0, (LPARAM)&entry))
+        {
+          const unsigned index = (unsigned)entry.lParam;
+          selected = index < _selectedStatusVector.Size() && _selectedStatusVector[index];
+        }
+      }
+      if (haveTrailing && !_workspaceAddressInFrame)
+      {
+        const RECT background = {trailing.left, row.top, trailing.right, row.bottom};
+        RECT visible;
+        if (selected && ::IntersectRect(&visible, &background, &trailing))
+          Fill(lplvcd->nmcd.hdc, visible, selection);
+      }
+      const RECT divider = {client.left, row.bottom - 1, client.right, row.bottom};
+      if (!_workspaceAddressInFrame)
+        Fill(lplvcd->nmcd.hdc, divider, Blend(Workspace(), Line(), 55));
+      if (showMarker && (selected || (state & LVIS_FOCUSED)))
+      {
+        const int rowHeight = divider.top - row.top;
+        int height = MyMin(Scale(14), rowHeight - Scale(6));
+        if (height > 0)
+        {
+          // Match the row body's pixel parity so the two gaps are equal.
+          height -= (rowHeight - height) % 2;
+          const int x = client.left + Scale(10);
+          const int y = row.top + (rowHeight - height) / 2;
+          const RECT mark = {x, y, x + Scale(2), y + height};
+          const COLORREF color = selected ? Accent() : AccentInk();
+          Fill(lplvcd->nmcd.hdc, mark, color);
+        }
+      }
+    }
+    result = CDRF_DODEFAULT;
+    return true;
+  }
+  #endif
   case CDDS_ITEMPREPAINT:
     /*
     SelectObject(lplvcd->nmcd.hdc,
@@ -715,20 +934,66 @@ bool CPanel::OnCustomDraw(LPNMLVCUSTOMDRAW lplvcd, LRESULT &result)
     */
     const unsigned realIndex = (unsigned)lplvcd->nmcd.lItemlParam;
     lplvcd->clrTextBk = _listView.GetBkColor();
-    if (_mySelectMode)
+    #ifndef UNDER_CE
+    const bool workspaceColors = !_workspaceHighContrast && _listViewMode == kListMode_Report;
+    if (workspaceColors)
     {
-      if (realIndex != kParentIndex && _selectedStatusVector[realIndex])
-       lplvcd->clrTextBk = RGB(255, 192, 192);
+      lplvcd->clrText = NPawzipStyle::Ink();
+      lplvcd->clrTextBk = CLR_NONE;
+      const HWND list = _listView;
+      const int index = (int)lplvcd->nmcd.dwItemSpec;
+      const bool selected = _mySelectMode
+          ? realIndex != kParentIndex && realIndex < _selectedStatusVector.Size() && _selectedStatusVector[realIndex]
+          : ListView_GetItemState(list, index, LVIS_SELECTED) != 0;
+      if (UsesWorkspaceArchiveRows())
+      {
+        DrawWorkspaceArchiveRow(*lplvcd, realIndex, selected);
+        result = CDRF_SKIPDEFAULT;
+        return true;
+      }
+      if (selected)
+      {
+        const COLORREF selection = ReportSelectionColor(::GetFocus() == list);
+        RECT row;
+        if (ListView_GetItemRect(list, index, &row, LVIR_BOUNDS))
+        {
+          if (_workspaceAddressInFrame)
+          {
+            RECT client;
+            _listView.GetClientRect(&client);
+            row.right = client.right - NPawzipStyle::Scale(2);
+            NPawzipStyle::DrawAtmosphere(list, lplvcd->nmcd.hdc, row,
+                NPawzipStyle::kAtmosphereFileSelected, NPawzipStyle::Scale(12));
+          }
+          else
+            NPawzipStyle::Fill(lplvcd->nmcd.hdc, row, selection);
+        }
+        if (!_workspaceAddressInFrame)
+          lplvcd->clrTextBk = selection;
+      }
+      lplvcd->nmcd.uItemState &= ~(UINT)(CDIS_FOCUS | CDIS_SELECTED);
     }
+    #endif
+    if (_mySelectMode
+        #ifndef UNDER_CE
+        && !workspaceColors
+        #endif
+        && realIndex != kParentIndex && realIndex < _selectedStatusVector.Size()
+        && _selectedStatusVector[realIndex])
+      lplvcd->clrTextBk = RGB(255, 192, 192);
 
     if (_markDeletedItems && _thereAreDeletedItems)
     {
       if (IsItem_Deleted(realIndex))
-        lplvcd->clrText = RGB(255, 0, 0);
+        lplvcd->clrText =
+            #ifndef UNDER_CE
+            !_workspaceHighContrast ? NPawzipStyle::Danger() :
+            #endif
+            ::GetSysColor(COLOR_WINDOWTEXT);
     }
     // lplvcd->clrText = RGB(0, 0, 0);
     // result = CDRF_NEWFONT;
-    result = CDRF_NOTIFYITEMDRAW;
+    result = CDRF_NEWFONT;
     return true;
     
     // return false;
@@ -758,6 +1023,10 @@ bool CPanel::OnCustomDraw(LPNMLVCUSTOMDRAW lplvcd, LRESULT &result)
 
 void CPanel::Refresh_StatusBar()
 {
+  #ifndef UNDER_CE
+  if (this == &g_App.GetFocusedPanel())
+    g_App.UpdateCompactActions();
+  #endif
   /*
   g_name_cnt++;
   char s[256];

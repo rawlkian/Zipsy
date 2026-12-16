@@ -19,6 +19,10 @@
 #define DBG_FL 0
 #endif
 
+#ifndef MY_PRODUCT_NAME
+#define MY_PRODUCT_NAME "7-Zip"
+#endif
+
 #define MY_VERSION_INFO(fileType, descr, intName, origName)  \
 LANGUAGE 9, 1 \
 1 VERSIONINFO \
@@ -40,7 +44,7 @@ BEGIN \
             VALUE "InternalName", intName \
             VALUE "LegalCopyright", MY_COPYRIGHT \
             VALUE "OriginalFilename", origName \
-            VALUE "ProductName", "7-Zip" \
+            VALUE "ProductName", MY_PRODUCT_NAME \
             VALUE "ProductVersion", MY_VERSION \
         END \
     END \

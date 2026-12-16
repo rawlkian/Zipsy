@@ -6,6 +6,8 @@
 #include "../../../Windows/Menu.h"
 #include "../../../Windows/TimeUtils.h"
 #include "../../../Windows/Control/Dialog.h"
+#include "../../../Windows/Control/PawzipStyle.h"
+#include "AtmosphericGlass.h"
 
 #include "../../PropID.h"
 
@@ -18,6 +20,7 @@
 #include "LangUtils.h"
 #include "MyLoadMenu.h"
 #include "RegistryUtils.h"
+#include "ViewSettings.h"
 
 #include "PropertyNameRes.h"
 #include "resource.h"
@@ -53,7 +56,9 @@ static const UInt32 k_LangID_TopMenuItems[] =
   IDM_FILE,
   IDM_EDIT,
   IDM_VIEW,
+  #ifdef UNDER_CE
   IDM_FAVORITES,
+  #endif
   IDM_TOOLS,
   IDM_HELP
 };
@@ -233,6 +238,52 @@ static void MyChangeMenu(HMENU menuLoc, unsigned menuID, unsigned level, unsigne
             newString.DeleteFrom(tabPos);
           newString += (langID == IDM_OPEN_INSIDE_ONE ? " *" : " #");
         }
+#ifndef UNDER_CE
+        else if (langID >= IDM_COMPACT_MODE && langID <= IDM_EXTRACT_ALL
+            && g_LangID.IsPrefixedBy(L"zh-"))
+        {
+          static const wchar_t * const labels[] = {
+            L"速览模式", L"双击压缩包时打开工作区", L"双击压缩包时打开速览模式",
+            L"双击压缩包时直接解压", L"Direct 快捷操作…\tCtrl+Shift+D", L"文件盒",
+            L"复制到文件盒", L"密码本…", L"解压全部"
+          };
+          newString = labels[langID - IDM_COMPACT_MODE];
+        }
+        else if (langID == IDM_VIEW_LIGHT_THEME && g_LangID.IsPrefixedBy(L"zh-"))
+        {
+          newString = L"\x6D45\x8272\x4E3B\x9898";
+        }
+        else if (langID >= IDM_START_ARCHIVE_EDIT && langID <= IDM_DISCARD_ARCHIVE_EDIT
+            && g_LangID.IsPrefixedBy(L"zh-"))
+        {
+          static const wchar_t * const editLabels[] = {L"编辑压缩包副本", L"保存包内编辑\tCtrl+S", L"放弃包内编辑…"};
+          newString = editLabels[langID - IDM_START_ARCHIVE_EDIT];
+        }
+        else if (langID == IDM_ARCHIVE_FIND && g_LangID.IsPrefixedBy(L"zh-"))
+        {
+          newString = L"搜索压缩包…\tCtrl+F";
+        }
+        else if (langID == IDM_UNDO_ARCHIVE_EDIT && g_LangID.IsPrefixedBy(L"zh-"))
+        {
+          newString = L"撤销包内编辑\tCtrl+Z";
+        }
+        else if (langID == IDM_BROWSE_IN_COLUMNS && g_LangID.IsPrefixedBy(L"zh-"))
+        {
+          newString = L"分栏浏览所选文件夹";
+        }
+        else if (langID == IDM_HOVER_PREVIEW && g_LangID.IsPrefixedBy(L"zh-"))
+        {
+          newString = L"悬浮预览";
+        }
+        else if (langID == IDM_VIEW_IMAGE_PREVIEW && g_LangID.IsPrefixedBy(L"zh-"))
+        {
+          newString = L"\x56FE\x7247\x9884\x89C8\x7A97\x683C";
+        }
+        else if (langID == IDM_VIEW_NAVIGATION && g_LangID.IsPrefixedBy(L"zh-"))
+        {
+          newString = L"\x5BFC\x822A\x4FA7\x8FB9\x680F";
+        }
+#endif
         else if (langID == IDM_BENCHMARK2)
         {
           LangString_OnlyFromLangFile(IDM_BENCHMARK, newString);
@@ -252,6 +303,10 @@ static void MyChangeMenu(HMENU menuLoc, unsigned menuID, unsigned level, unsigne
         if (newString.IsEmpty())
           continue;
 
+        #ifdef PAWZIP_GUI
+        if (item.wID == IDM_ABOUT)
+          newString.Replace(L"7-Zip", L"Originium");
+        #endif
         const int tabPos = item.StringValue.ReverseFind(L'\t');
         if (tabPos >= 0)
           newString += item.StringValue.Ptr(tabPos);
@@ -316,6 +371,414 @@ static void CopyMenu(HMENU srcMenuSpec, HMENU destMenuSpec)
 }
 
 
+#ifndef UNDER_CE
+namespace {
+
+const unsigned kMenuButtonFirst = 19000;
+
+class CPawzipMenuBar
+{
+  HWND _toolbar;
+  HWND _previousFocus;
+  HMENU _menu;
+  UStringVector _labels;
+  HFONT _font;
+  int _open;
+  int _nextMenu;
+  HMENU _rootPopup;
+  HMENU _selectedPopup;
+  UINT _selectedFlags;
+  bool _tracking;
+  bool _keyboard;
+  static CPawzipMenuBar *_popupOwner;
+
+  unsigned FindMnemonic(wchar_t key) const
+  {
+    FOR_VECTOR (i, _labels)
+    {
+      const UString &label = _labels[i];
+      for (unsigned j = 0; j + 1 < label.Len(); ++j)
+      {
+        if (label[j] != L'&')
+          continue;
+        if (label[++j] == L'&')
+          continue;
+        if (::CompareStringW(LOCALE_USER_DEFAULT, NORM_IGNORECASE, label.Ptr(j), 1, &key, 1) == CSTR_EQUAL)
+          return i;
+        break;
+      }
+    }
+    return _labels.Size();
+  }
+
+  void SetHot(int index) const
+  {
+    ::SendMessage(_toolbar, TB_SETHOTITEM, (WPARAM)index, 0);
+    ::InvalidateRect(_toolbar, NULL, FALSE);
+  }
+
+  void ClearKeyboard(HWND window)
+  {
+    if (!_keyboard)
+      return;
+    _keyboard = false;
+    const HWND previous = _previousFocus;
+    _previousFocus = NULL;
+    SetHot(-1);
+    if (previous && ::IsWindow(previous))
+      ::SetFocus(previous);
+    else
+      ::SetFocus(window);
+  }
+
+  void StartKeyboard()
+  {
+    if (!_keyboard)
+      _previousFocus = ::GetFocus();
+    _keyboard = true;
+    ::SetFocus(_toolbar);
+    SetHot(0);
+  }
+
+  bool RoutePopupInput(const MSG &message)
+  {
+    int next = -1;
+    if (message.message == WM_MOUSEMOVE)
+    {
+      POINT point = message.pt;
+      ::ScreenToClient(_toolbar, &point);
+      next = (int)::SendMessage(_toolbar, TB_HITTEST, 0, (LPARAM)&point);
+    }
+    else if (message.message == WM_KEYDOWN && _selectedPopup == _rootPopup)
+    {
+      const int count = (int)_labels.Size();
+      if (message.wParam == VK_LEFT)
+        next = (_open + count - 1) % count;
+      else if (message.wParam == VK_RIGHT && !(_selectedFlags & MF_POPUP))
+        next = (_open + 1) % count;
+    }
+    if (next < 0 || next == _open || (unsigned)next >= _labels.Size())
+      return false;
+    _nextMenu = next;
+    return ::EndMenu() != FALSE;
+  }
+
+  static LRESULT CALLBACK PopupInput(int code, WPARAM wParam, LPARAM lParam)
+  {
+    if (code == MSGF_MENU && _popupOwner && _popupOwner->RoutePopupInput(*(const MSG *)lParam))
+      return TRUE;
+    return ::CallNextHookEx(NULL, code, wParam, lParam);
+  }
+
+  void Activate(HWND window, unsigned index)
+  {
+    if (!_toolbar || _tracking || index >= _labels.Size())
+      return;
+    _tracking = true;
+    _popupOwner = this;
+    const HHOOK filter = ::SetWindowsHookEx(WH_MSGFILTER, PopupInput, NULL, ::GetCurrentThreadId());
+    UINT command = 0;
+    _nextMenu = (int)index;
+    do
+    {
+      _open = _nextMenu;
+      _nextMenu = -1;
+      _rootPopup = ::GetSubMenu(_menu, _open);
+      _selectedPopup = _rootPopup;
+      _selectedFlags = 0;
+      RECT anchor;
+      if (!_rootPopup || !::SendMessage(_toolbar, TB_GETITEMRECT, _open, (LPARAM)&anchor))
+        break;
+      ::MapWindowPoints(_toolbar, NULL, (POINT *)&anchor, 2);
+      SetHot(_open);
+      command = ::TrackPopupMenuEx(_rootPopup, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_LEFTBUTTON | TPM_RETURNCMD,
+          anchor.left, anchor.bottom, window, NULL);
+    }
+    while (!command && _nextMenu >= 0);
+    if (filter)
+      ::UnhookWindowsHookEx(filter);
+    _popupOwner = NULL;
+    _tracking = false;
+    _open = -1;
+    SetHot(-1);
+    ClearKeyboard(window);
+    if (command)
+      ::PostMessage(window, WM_COMMAND, command, 0);
+  }
+
+  LRESULT Draw(const NMTBCUSTOMDRAW &draw) const
+  {
+    using namespace NPawzipStyle;
+    HDC dc = draw.nmcd.hdc;
+    if (draw.nmcd.dwDrawStage == CDDS_PREPAINT)
+    {
+      RECT area;
+      ::GetClientRect(_toolbar, &area);
+      DrawAtmosphere(_toolbar, dc, area, kAtmosphereMenu);
+      return CDRF_NOTIFYITEMDRAW;
+    }
+    const unsigned command = (unsigned)draw.nmcd.dwItemSpec;
+    if (draw.nmcd.dwDrawStage != CDDS_ITEMPREPAINT || command < kMenuButtonFirst
+        || command - kMenuButtonFirst >= _labels.Size())
+      return CDRF_DODEFAULT;
+
+    const unsigned index = command - kMenuButtonFirst;
+    const int saved = ::SaveDC(dc);
+    if (!saved)
+      return CDRF_DODEFAULT;
+    RECT label = draw.nmcd.rc;
+    RECT bar;
+    ::GetClientRect(_toolbar, &bar);
+    label.top = bar.top;
+    label.bottom = bar.bottom;
+    ::IntersectClipRect(dc, label.left, label.top, label.right, label.bottom);
+    if (_open == (int)index || (draw.nmcd.uItemState & CDIS_HOT))
+    {
+      RECT highlight = label;
+      ::InflateRect(&highlight, -Scale(2), -Scale(4));
+      const bool active = _open == (int)index;
+      DrawAtmosphere(_toolbar, dc, highlight, active ? kAtmosphereElevated : kAtmosphereGlass, Scale(18));
+    }
+    if (_font)
+      ::SelectObject(dc, _font);
+    ::SetBkMode(dc, TRANSPARENT);
+    ::SetTextColor(dc, Ink());
+    ::DrawTextW(dc, _labels[index], -1, &label, DT_CENTER | DT_VCENTER | DT_SINGLELINE
+        | (_keyboard ? 0 : DT_HIDEPREFIX));
+    ::RestoreDC(dc, saved);
+    return CDRF_SKIPDEFAULT;
+  }
+
+public:
+  CPawzipMenuBar(): _toolbar(NULL), _previousFocus(NULL), _menu(NULL), _font(NULL),
+      _open(-1), _nextMenu(-1), _rootPopup(NULL), _selectedPopup(NULL), _selectedFlags(0),
+      _tracking(false), _keyboard(false) {}
+
+  ~CPawzipMenuBar()
+  {
+    if (_menu)
+      ::DestroyMenu(_menu);
+    if (_font)
+      ::DeleteObject(_font);
+  }
+
+  HMENU GetMenu(HWND window) const
+    { return _menu ? _menu : ::GetMenu(window); }
+
+  void Apply(HWND window, HMENU menu)
+  {
+    using namespace NPawzipStyle;
+    if (!menu || _tracking)
+      return;
+    if (!_toolbar)
+    {
+      _toolbar = ::CreateWindowExW(0, TOOLBARCLASSNAMEW, NULL,
+          WS_CHILD | WS_VISIBLE | WS_TABSTOP | TBSTYLE_FLAT | TBSTYLE_LIST
+          | CCS_NOPARENTALIGN | CCS_NORESIZE | CCS_NODIVIDER,
+          0, 0, 0, 0, window, (HMENU)(UINT_PTR)IDC_PAWZIP_MENU_BAR, g_hInstance, NULL);
+      if (!_toolbar)
+      {
+        const HMENU attached = ::GetMenu(window);
+        if (menu != attached && ::SetMenu(window, menu) && attached)
+          ::DestroyMenu(attached);
+        return;
+      }
+      ::SendMessage(_toolbar, TB_BUTTONSTRUCTSIZE, sizeof(TBBUTTON), 0);
+      ::SendMessage(_toolbar, TB_SETMAXTEXTROWS, 1, 0);
+      ::SendMessage(_toolbar, TB_SETPADDING, 0, MAKELPARAM(Scale(17), Scale(5)));
+      ::SendMessage(_toolbar, TB_SETBUTTONSIZE, 0, MAKELPARAM(Scale(40), Scale(24)));
+    }
+
+    const HMENU attached = ::GetMenu(window);
+    if (attached)
+      ::SetMenu(window, NULL);
+    if (attached && attached != menu && attached != _menu)
+      ::DestroyMenu(attached);
+    if (_menu && _menu != menu)
+      ::DestroyMenu(_menu);
+    _menu = menu;
+    const HMENU view = ::GetSubMenu(menu, k_MenuIndex_View);
+    if (view && ::GetMenuState(view, IDM_WORKSPACE_FIRST_THEME + kThemeEndfield, MF_BYCOMMAND) == (UINT)-1)
+    {
+      const bool chinese = g_LangID.IsPrefixedBy(L"zh-");
+      const HMENU themes = ::CreatePopupMenu();
+      ::AppendMenuW(themes, MF_STRING, IDM_WORKSPACE_FIRST_THEME + kThemeEndfield,
+          chinese ? L"终末地深色" : L"Endfield Dark");
+      ::AppendMenuW(themes, MF_STRING, IDM_WORKSPACE_FIRST_THEME + kThemeEndfieldLight,
+          chinese ? L"终末地浅色" : L"Endfield Light");
+      ::AppendMenuW(view, MF_POPUP, (UINT_PTR)themes, chinese ? L"更多主题" : L"More themes");
+    }
+
+    while (::SendMessage(_toolbar, TB_BUTTONCOUNT, 0, 0) > 0)
+      if (!::SendMessage(_toolbar, TB_DELETEBUTTON, 0, 0))
+        break;
+    _labels.Clear();
+
+    if (_font)
+      ::DeleteObject(_font);
+    _font = ::CreateFontW(-Scale(12), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+        DEFAULT_PITCH | FF_DONTCARE,
+        g_LangID.IsPrefixedBy(L"zh-") ? L"Microsoft YaHei UI" : L"Segoe UI");
+    ::SendMessage(_toolbar, WM_SETFONT, _font ? (WPARAM)_font : (WPARAM)::GetStockObject(DEFAULT_GUI_FONT), FALSE);
+
+    const int count = ::GetMenuItemCount(menu);
+    for (int i = 0; i < count; ++i)
+    {
+      wchar_t label[256] = {};
+      ::GetMenuStringW(menu, (UINT)i, label, Z7_ARRAY_SIZE(label), MF_BYPOSITION);
+      _labels.Add(UString(label));
+      TBBUTTON button = {};
+      button.iBitmap = I_IMAGENONE;
+      button.idCommand = kMenuButtonFirst + i;
+      button.fsState = TBSTATE_ENABLED;
+      button.fsStyle = BTNS_BUTTON | BTNS_AUTOSIZE | BTNS_SHOWTEXT;
+      button.iString = (INT_PTR)label;
+      ::SendMessageW(_toolbar, TB_ADDBUTTONSW, 1, (LPARAM)&button);
+    }
+
+    ::InvalidateRect(_toolbar, NULL, TRUE);
+  }
+
+  void Layout(int width, bool visible) const
+  {
+    if (!_toolbar)
+      return;
+    const int x = NPawzipStyle::Scale(11);
+    RECT last = {};
+    const int count = (int)::SendMessage(_toolbar, TB_BUTTONCOUNT, 0, 0);
+    if (count > 0)
+      ::SendMessage(_toolbar, TB_GETITEMRECT, count - 1, (LPARAM)&last);
+    NPawzipStyle::PlacePane(_toolbar, x, (NPawzipStyle::Scale(185) + 2) / 4,
+        MyMin((int)last.right, MyMax(0, width - x)), NPawzipStyle::Scale(24), visible);
+  }
+
+  bool Handle(HWND window, UINT message, WPARAM wParam, LPARAM lParam, LRESULT &result)
+  {
+    if (!_toolbar)
+      return false;
+    if (message == WM_MENUSELECT && _tracking)
+    {
+      _selectedPopup = (HMENU)lParam;
+      _selectedFlags = HIWORD(wParam);
+    }
+    if (message == WM_NOTIFY && lParam)
+    {
+      const NMHDR &notice = *(const NMHDR *)lParam;
+      if (notice.hwndFrom == _toolbar && notice.code == (UINT)NM_CUSTOMDRAW
+          && !NPawzipStyle::IsHighContrast())
+      {
+        result = Draw(*(const NMTBCUSTOMDRAW *)lParam);
+        return true;
+      }
+    }
+    if (message == WM_COMMAND && (HWND)lParam == _toolbar && LOWORD(wParam) >= kMenuButtonFirst)
+    {
+      Activate(window, LOWORD(wParam) - kMenuButtonFirst);
+      result = 0;
+      return true;
+    }
+    if (message == WM_MENUCHAR && (HMENU)lParam == _menu)
+    {
+      const unsigned index = FindMnemonic((wchar_t)LOWORD(wParam));
+      if (index < _labels.Size())
+      {
+        result = MAKELRESULT(index, MNC_EXECUTE);
+        return true;
+      }
+    }
+    if (message == WM_SYSCOMMAND && (wParam & 0xfff0) == SC_KEYMENU)
+    {
+      const wchar_t key = (wchar_t)lParam;
+      if (!key)
+      {
+        if (_keyboard)
+          ClearKeyboard(window);
+        else
+          StartKeyboard();
+      }
+      else
+      {
+        const unsigned index = FindMnemonic(key);
+        if (index >= _labels.Size())
+          return false;
+        StartKeyboard();
+        Activate(window, index);
+      }
+      result = 0;
+      return true;
+    }
+    return false;
+  }
+
+  bool Translate(HWND window, const MSG &message)
+  {
+    if (!_toolbar || _tracking)
+      return false;
+    if (message.message == WM_SYSKEYDOWN && message.wParam >= 'A' && message.wParam <= 'Z'
+        && (message.lParam & (1L << 29))
+        && ::GetActiveWindow() == window)
+    {
+      const unsigned index = FindMnemonic((wchar_t)message.wParam);
+      if (index < _labels.Size())
+      {
+        StartKeyboard();
+        Activate(window, index);
+        return true;
+      }
+    }
+    if (message.hwnd == _toolbar && message.message == WM_KEYDOWN)
+    {
+      const unsigned count = _labels.Size();
+      if (count == 0)
+        return false;
+      const int hot = (int)::SendMessage(_toolbar, TB_GETHOTITEM, 0, 0);
+      const unsigned index = hot < 0 ? 0 : (unsigned)hot;
+      switch (message.wParam)
+      {
+        case VK_LEFT: SetHot((index + count - 1) % count); return true;
+        case VK_RIGHT: SetHot((index + 1) % count); return true;
+        case VK_RETURN:
+        case VK_SPACE:
+        case VK_DOWN: Activate(window, index); return true;
+        case VK_ESCAPE:
+        case VK_TAB:
+          if (_keyboard)
+            ClearKeyboard(window);
+          else
+            ::SetFocus(window);
+          return true;
+      }
+    }
+    return false;
+  }
+};
+
+CPawzipMenuBar *CPawzipMenuBar::_popupOwner = NULL;
+CPawzipMenuBar g_PawzipMenuBar;
+
+} // namespace
+
+void RefreshMenuBarAppearance(HWND window)
+{
+  g_PawzipMenuBar.Apply(window, g_PawzipMenuBar.GetMenu(window));
+}
+
+void LayoutPawzipMenuBar(int width, bool visible)
+{
+  g_PawzipMenuBar.Layout(width, visible);
+}
+
+bool TranslatePawzipMenuBar(HWND window, const MSG &message)
+{
+  return g_PawzipMenuBar.Translate(window, message);
+}
+
+bool HandleMenuBarMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam, LRESULT &result)
+{
+  return g_PawzipMenuBar.Handle(window, message, wParam, lParam, result);
+}
+#endif
 /* use for (needResetMenu):
     false : for call from program window creation code
     true  : for another calls : (from Options language change)
@@ -338,6 +801,7 @@ void MyLoadMenu(bool needResetMenu)
   #else // UNDER_CE
 
   const HWND hWnd = g_HWND;
+  HMENU baseMenu = g_PawzipMenuBar.GetMenu(hWnd);
   bool menuWasChanged = false;
   /*
      We must reload to english default menu for at least two cases:
@@ -349,14 +813,13 @@ void MyLoadMenu(bool needResetMenu)
   */
   if (needResetMenu)
   {
-    const HMENU oldMenu = ::GetMenu(hWnd);
     const HMENU newMenu = ::LoadMenu(g_hInstance, MAKEINTRESOURCE(IDM_MENU));
-    // docs for SetMenu(): the window is redrawn to reflect the menu change.
-    if (newMenu && ::SetMenu(hWnd, newMenu))
-      ::DestroyMenu(oldMenu);
-    menuWasChanged = true;
+    if (newMenu)
+    {
+      baseMenu = newMenu;
+      menuWasChanged = true;
+    }
   }
-  const HMENU baseMenu = ::GetMenu(hWnd);
   // if (startInit)
   // SetIdsForSubMenus(baseMenu, 0, 0);
   #ifdef Z7_LANG
@@ -367,8 +830,7 @@ void MyLoadMenu(bool needResetMenu)
   }
   #endif
 
-  if (menuWasChanged)
-    ::DrawMenuBar(hWnd);
+  g_PawzipMenuBar.Apply(hWnd, baseMenu);
 
   #endif // UNDER_CE
 
@@ -388,22 +850,51 @@ void OnMenuActivating(HWND /* hWnd */, HMENU hMenu, int position)
     #ifdef UNDER_CE
     g_App._commandBar.GetMenu(0);
     #else
-    ::GetMenu(g_HWND)
+    g_PawzipMenuBar.GetMenu(g_HWND)
     #endif
     ;
   
-  if (::GetSubMenu(mainMenu, position) != hMenu)
-    return;
+  #ifndef UNDER_CE
+  MENUITEMINFOW favorites = {};
+  favorites.cbSize = sizeof(favorites);
+  favorites.fMask = MIIM_SUBMENU;
+  const HMENU view = ::GetSubMenu(mainMenu, k_MenuIndex_View);
+  const bool bookmarks = view && ::GetMenuItemInfoW(view, IDM_FAVORITES, FALSE, &favorites)
+      && favorites.hSubMenu == hMenu;
+  #else
+  const bool bookmarks = position == k_MenuIndex_Bookmarks;
+  #endif
+  if (!bookmarks && ::GetSubMenu(mainMenu, position) != hMenu)
+  {
+    const int count = ::GetMenuItemCount(mainMenu);
+    for (position = 0; position < count; ++position)
+      if (::GetSubMenu(mainMenu, position) == hMenu)
+        break;
+    if (position >= count)
+      return;
+  }
   
-  if (position == k_MenuIndex_File)
+  if (!bookmarks && position == k_MenuIndex_File)
   {
     CMenu menu;
     menu.Attach(hMenu);
     menu.RemoveAllItems();
     g_App.GetFocusedPanel().CreateFileMenu(hMenu);
   }
-  else if (position == k_MenuIndex_Edit)
+  else if (!bookmarks && position == k_MenuIndex_Edit)
   {
+    #ifndef UNDER_CE
+    CMenu menu;
+    menu.Attach(hMenu);
+    const CPanel &panel = g_App.GetFocusedPanel();
+    const bool editing = panel.ArchiveEdit.get() != NULL;
+    menu.CheckItemByID(IDM_START_ARCHIVE_EDIT, editing);
+    menu.EnableItem(IDM_START_ARCHIVE_EDIT, editing || panel.IsArcFolder() ? MF_ENABLED : MF_GRAYED);
+    menu.EnableItem(IDM_SAVE_ARCHIVE_EDIT, editing ? MF_ENABLED : MF_GRAYED);
+    menu.EnableItem(IDM_DISCARD_ARCHIVE_EDIT, editing ? MF_ENABLED : MF_GRAYED);
+    menu.EnableItem(IDM_UNDO_ARCHIVE_EDIT, panel.IsArcFolder() && panel.ArchiveUndo ? MF_ENABLED : MF_GRAYED);
+    menu.EnableItem(IDM_ARCHIVE_FIND, panel.IsArcFolder() ? MF_ENABLED : MF_GRAYED);
+    #endif
     /*
     CMenu menu;
     menu.Attach(hMenu);
@@ -412,7 +903,7 @@ void OnMenuActivating(HWND /* hWnd */, HMENU hMenu, int position)
     menu.EnableItem(IDM_EDIT_PASTE, IsClipboardFormatAvailableHDROP() ? MF_ENABLED : MF_GRAYED);
     */
   }
-  else if (position == k_MenuIndex_View)
+  else if (!bookmarks && position == k_MenuIndex_View)
   {
     // View;
     CMenu menu;
@@ -428,6 +919,15 @@ void OnMenuActivating(HWND /* hWnd */, HMENU hMenu, int position)
         MF_BYCOMMAND);
     
     menu.CheckItemByID(IDM_VIEW_TWO_PANELS, g_App.NumPanels == 2);
+    #ifndef UNDER_CE
+    menu.CheckItemByID(IDM_COMPACT_MODE, IsPawzipCompactMode());
+    menu.CheckItemByID(IDM_VIEW_LIGHT_THEME, NPawzipStyle::IsLightTheme());
+    menu.CheckItemByID(IDM_WORKSPACE_FIRST_THEME + NPawzipStyle::kThemeEndfield, NPawzipStyle::EndfieldTheme());
+    menu.CheckItemByID(IDM_WORKSPACE_FIRST_THEME + NPawzipStyle::kThemeEndfieldLight, NPawzipStyle::EndfieldLightTheme());
+    menu.CheckItemByID(IDM_HOVER_PREVIEW, g_App.IsHoverPreviewEnabled());
+    menu.CheckItemByID(IDM_VIEW_IMAGE_PREVIEW, g_App.IsImagePreviewOpen());
+    menu.CheckItemByID(IDM_VIEW_NAVIGATION, g_App.IsNavigationOpen());
+    #endif
     menu.CheckItemByID(IDM_VIEW_FLAT_VIEW, g_App.GetFlatMode());
     menu.CheckItemByID(IDM_VIEW_ARCHIVE_TOOLBAR, g_App.ShowArchiveToolbar);
     menu.CheckItemByID(IDM_VIEW_STANDARD_TOOLBAR, g_App.ShowStandardToolbar);
@@ -505,7 +1005,7 @@ void OnMenuActivating(HWND /* hWnd */, HMENU hMenu, int position)
       }
     }
   }
-  else if (position == k_MenuIndex_Bookmarks)
+  else if (bookmarks)
   {
     CMenu menu;
     menu.Attach(hMenu);
@@ -753,6 +1253,12 @@ bool ExecuteFileCommand(unsigned id)
     case IDM_OPEN_INSIDE_PARSER: g_App.OpenItemInside(L"#"); break;
 
     case IDM_OPEN_OUTSIDE: g_App.OpenItemOutside(); break;
+    #ifndef UNDER_CE
+    case IDM_DIRECT_ACTION:
+    case IDM_SEND_TO_FILE_BOX:
+      ::SendMessage(g_App._window, WM_COMMAND, id, 0);
+      break;
+    #endif
     case IDM_FILE_VIEW: g_App.EditItem(false); break;
     case IDM_FILE_EDIT: g_App.EditItem(true); break;
     case IDM_RENAME: g_App.Rename(); break;
@@ -858,6 +1364,15 @@ bool OnMenuCommand(HWND hWnd, unsigned id)
       break;
 
     //View
+#ifndef UNDER_CE
+    case IDM_VIEW_LIGHT_THEME:
+      NPawzipStyle::ToggleLightTheme();
+      ::SendMessage(hWnd, WM_SETTINGCHANGE, 0, 0);
+      break;
+    case IDM_HOVER_PREVIEW: g_App.ToggleHoverPreview(); break;
+    case IDM_VIEW_IMAGE_PREVIEW: g_App.ToggleImagePreview(); break;
+    case IDM_VIEW_NAVIGATION: g_App.ToggleNavigation(); break;
+#endif
     case IDM_VIEW_LARGE_ICONS:
     case IDM_VIEW_SMALL_ICONS:
     case IDM_VIEW_LIST:
@@ -869,7 +1384,13 @@ bool OnMenuCommand(HWND hWnd, unsigned id)
         g_App.SetListViewMode(index);
         /*
         CMenu menu;
-        menu.Attach(::GetSubMenu(::GetMenu(hWnd), k_MenuIndex_View));
+        menu.Attach(::GetSubMenu(
+            #ifdef UNDER_CE
+            g_App._commandBar.GetMenu(0),
+            #else
+            g_PawzipMenuBar.GetMenu(hWnd),
+            #endif
+            k_MenuIndex_View));
         menu.CheckRadioItem(IDM_VIEW_LARGE_ICONS, IDM_VIEW_DETAILS,
             id, MF_BYCOMMAND);
         */

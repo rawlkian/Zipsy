@@ -58,6 +58,10 @@ void OptionsDialog(HWND hwndOwner, HINSTANCE /* hInstance */)
     #ifdef Z7_LANG
     LangString_OnlyFromLangFile(page.ID, page.Title);
     #endif
+    #ifdef PAWZIP_GUI
+    if (i == 1)
+      page.Title = g_LangID.IsPrefixedBy(L"zh-") ? L"菜单" : L"Menu";
+    #endif
     page.Page = pagePointers[i];
   }
 

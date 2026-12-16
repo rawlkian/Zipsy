@@ -1,6 +1,7 @@
 // SystemPage.cpp
 
 #include "StdAfx.h"
+#include "../Common/ProductName.h"
 
 #include "../../../Common/MyWindows.h"
 
@@ -41,12 +42,12 @@ static const UInt32 kLangIDs[] =
 CSysString CModifiedExtInfo::GetString() const
 {
   const char *s;
-  if (State == kExtState_7Zip)
-    s = "7-Zip";
+  if (State == kExtState_Product)
+    s = Z7_UI_PRODUCT_NAME;
   else if (State == kExtState_Clear)
     s = "";
-  else if (Other7Zip)
-    s = "[7-Zip]";
+  else if (OtherInstall)
+    s = "[" Z7_UI_PRODUCT_NAME "]";
   else
     return ProgramKey;
   return CSysString (s);
@@ -109,8 +110,8 @@ void CSystemPage::ChangeState(unsigned group, const CUIntVector &indices)
   for (i = 0; i < indices.Size(); i++)
   {
     const CModifiedExtInfo &mi = _items[GetRealIndex(indices[i])].Pair[group];
-    int state = kExtState_7Zip;
-    if (mi.State == kExtState_7Zip)
+    int state = kExtState_Product;
+    if (mi.State == kExtState_Product)
       state = kExtState_Clear;
     else if (mi.State == kExtState_Clear)
     {
@@ -124,8 +125,8 @@ void CSystemPage::ChangeState(unsigned group, const CUIntVector &indices)
   int state = kExtState_Clear;
   if (counters[kExtState_Other] != 0)
     state = kExtState_Other;
-  else if (counters[kExtState_7Zip] != 0)
-    state = kExtState_7Zip;
+  else if (counters[kExtState_Product] != 0)
+    state = kExtState_Product;
   
   for (i = 0; i < indices.Size(); i++)
   {
@@ -240,7 +241,7 @@ bool CSystemPage::OnInit()
 
     CAssoc assoc;
     const CPluginToIcon &plug = extInfo.Plugins[0];
-    assoc.SevenZipImageIndex = AddIcon(plug.IconPath, plug.IconIndex);
+    assoc.ProductImageIndex = AddIcon(plug.IconPath, plug.IconIndex);
 
     CSysString texts[NUM_EXT_GROUPS];
     unsigned g;
@@ -269,8 +270,11 @@ bool CSystemPage::OnInit()
 static UString GetProgramCommand()
 {
   UString s ('\"');
-  s += fs2us(NDLL::GetModuleDirPrefix());
-  s += "7zFM.exe\" \"%1\"";
+  FString executable;
+  if (!NDLL::MyGetModuleFileName(executable))
+    return UString();
+  s += fs2us(executable);
+  s += "\" \"%1\"";
   return s;
 }
 
@@ -281,6 +285,8 @@ LONG CSystemPage::OnApply()
     return PSNRET_NOERROR;
 
   const UString command = GetProgramCommand();
+  if (command.IsEmpty())
+    return PSNRET_INVALID_NOCHANGEPAGE;
   
   LONG res = 0;
 
@@ -299,11 +305,11 @@ LONG CSystemPage::OnApply()
       {
         LONG res2 = 0;
         
-        if (mi.State == kExtState_7Zip)
+        const CPluginToIcon &plug = extInfo.Plugins[0];
+        if (mi.State == kExtState_Product)
         {
           UString title = extInfo.Ext;
           title += " Archive";
-          const CPluginToIcon &plug = extInfo.Plugins[0];
           res2 = NRegistryAssoc::AddShellExtensionInfo(key, GetSystemString(extInfo.Ext),
               title, command, plug.IconPath, plug.IconIndex);
         }
@@ -312,10 +318,14 @@ LONG CSystemPage::OnApply()
         
         if (res == 0)
           res = res2;
-        if (res2 == 0)
-          mi.OldState = mi.State;
-        
-        mi.State = mi.OldState;
+        if (res2 == ERROR_SUCCESS)
+        {
+          mi.ReadFromRegistry(key, GetSystemString(extInfo.Ext));
+          mi.SetState(plug.IconPath);
+          mi.ImageIndex = AddIcon(mi.IconPath, mi.IconIndex);
+        }
+        else
+          mi.State = mi.OldState;
         RefreshListItem(g, listIndex);
       }
     }
@@ -330,7 +340,7 @@ LONG CSystemPage::OnApply()
   _needSave = false;
   
   if (res != 0)
-    MessageBoxW(*this, NError::MyFormatMessage(res), L"7-Zip", MB_ICONERROR);
+    MessageBoxW(*this, NError::MyFormatMessage(res), Z7_UI_PRODUCT_NAME_W, MB_ICONERROR);
   
   return PSNRET_NOERROR;
 }

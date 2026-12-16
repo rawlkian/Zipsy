@@ -54,9 +54,19 @@ static HRESULT DecompressArchive(
   UStringVector removePathParts;
 
   FString outDir = options.OutputDir;
+  #ifdef _WIN32
+  const bool smart = options.OutDirMode == NExtractOutDirMode::k_Smart
+      && !options.StdInMode && !options.StdOutMode && !options.TestMode
+      && options.PathMode != NExtract::NPathMode::kAbsPaths;
+  UString firstRoot;
+  bool firstRootIsDirectory = false;
+  bool multipleRoots = false;
+  #else
+  const bool smart = false;
+  #endif
+  UString replaceName = arc.DefaultName;
   if (options.OutDirMode != NExtractOutDirMode::k_Direct)
   {
-    UString replaceName = arc.DefaultName;
     if (arcLink.Arcs.Size() > 1)
     {
       // Most "pe" archives have same name of archive subfile "[0]" or ".rsrc_1".
@@ -72,7 +82,7 @@ static HRESULT DecompressArchive(
       outDir += correctedName;
       NFile::NName::NormalizeDirPathPrefix(outDir);
     }
-    else // eo.OutDirMode == NExtractOutDirMode::k_ReplaceAsterisk;
+    else if (options.OutDirMode == NExtractOutDirMode::k_ReplaceAsterisk)
       outDir.Replace(FString("*"), correctedName);
   }
 
@@ -80,7 +90,7 @@ static HRESULT DecompressArchive(
   UString elimPrefix; // only pure name without dir delimiter
   FString outDirReduced = outDir;
   
-  if (options.ElimDup.Val && options.PathMode != NExtract::NPathMode::kAbsPaths)
+  if (!smart && options.ElimDup.Val && options.PathMode != NExtract::NPathMode::kAbsPaths)
   {
     UString dirPrefix;
     SplitPathToParts_Smart(fs2us(outDir), dirPrefix, elimPrefix);
@@ -108,6 +118,9 @@ static HRESULT DecompressArchive(
     for (UInt32 i = 0; i < numItems; i++)
     {
       if (elimIsPossible
+          #ifdef _WIN32
+          || (smart && !multipleRoots)
+          #endif
           || !allFilesAreAllowed
           || options.ExcludeDirItems
           || options.ExcludeFileItems)
@@ -171,6 +184,28 @@ static HRESULT DecompressArchive(
       }
 #endif
 
+      #ifdef _WIN32
+      if (smart && !multipleRoots && !item.IsAltStream)
+      {
+        UStringVector parts;
+        SplitPathToParts(item.Path, parts);
+        Correct_FsPath(false, false, parts, item.IsDir);
+        const bool flat = options.PathMode == NExtract::NPathMode::kNoPaths;
+        if (!parts.IsEmpty() && (!flat || !item.IsDir))
+        {
+          const UString &name = flat ? parts.Back() : parts.Front();
+          const bool isDirectory = !flat && (item.IsDir || parts.Size() > 1);
+          if (firstRoot.IsEmpty())
+          {
+            firstRoot = name;
+            firstRootIsDirectory = isDirectory;
+          }
+          else if (!firstRootIsDirectory || !isDirectory || !name.IsEqualTo_NoCase(firstRoot))
+            multipleRoots = true;
+        }
+      }
+      #endif
+
       realIndices.Add(i);
     }
     
@@ -180,6 +215,20 @@ static HRESULT DecompressArchive(
       return callback->ExtractResult(S_OK);
     }
   }
+
+  #ifdef _WIN32
+  if (smart && multipleRoots)
+  {
+    if (outDir.IsEmpty())
+      outDir = "." STRING_PATH_SEPARATOR;
+    const HRESULT result = CreateSmartExtractFolder(outDir, replaceName);
+    if (result != S_OK)
+    {
+      SetErrorMessage("Cannot create output directory", outDir, result, errorMessage);
+      return result;
+    }
+  }
+  #endif
 
   if (elimIsPossible)
   {

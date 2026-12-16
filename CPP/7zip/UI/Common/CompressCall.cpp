@@ -1,6 +1,7 @@
 // CompressCall.cpp
 
 #include "StdAfx.h"
+#include "ProductName.h"
 
 #include <wchar.h>
 
@@ -31,7 +32,7 @@ using namespace NWindows;
 #define MY_TRY_FINISH_VOID } \
   catch(...) { ErrorMessageHRESULT(E_FAIL); }
 
-#define k7zGui  "7zG.exe"
+#define kGuiExecutable Z7_GUI_EXE
 
 // 21.07 : we can disable wildcard
 // #define ISWITCH_NO_WILDCARD_POSTFIX "w-"
@@ -57,7 +58,7 @@ UString GetQuotedString(const UString &s)
 
 static void ErrorMessage(LPCWSTR message)
 {
-  MessageBoxW(g_HWND, message, L"7-Zip", MB_ICONERROR | MB_OK);
+  MessageBoxW(g_HWND, message, Z7_UI_PRODUCT_NAME_W, MB_ICONERROR | MB_OK);
 }
 
 static void ErrorMessageHRESULT(HRESULT res, LPCWSTR s = NULL)
@@ -71,13 +72,13 @@ static void ErrorMessageHRESULT(HRESULT res, LPCWSTR s = NULL)
   ErrorMessage(s2);
 }
 
-static HRESULT Call7zGui(const UString &params,
+static HRESULT CallArchiveGui(const UString &params,
     // LPCWSTR curDir,
     bool waitFinish,
     NSynchronization::CBaseEvent *event)
 {
   UString imageName = fs2us(NWindows::NDLL::GetModuleDirPrefix());
-  imageName += k7zGui;
+  imageName += kGuiExecutable;
 
   CProcess process;
   const WRes wres = process.Create(imageName, params, NULL); // curDir);
@@ -134,7 +135,7 @@ static HRESULT CreateMap(const UStringVector &names,
   UString mappingName;
   for (;;)
   {
-    random.GenerateName(mappingName, "7zMap");
+    random.GenerateName(mappingName, Z7_UI_PRODUCT_NAME ".Map.");
     const WRes wres = fileMapping.Create(PAGE_READWRITE, totalSize, GetSystemString(mappingName));
     if (fileMapping.IsCreated() && wres == 0)
       break;
@@ -146,7 +147,7 @@ static HRESULT CreateMap(const UStringVector &names,
   UString eventName;
   for (;;)
   {
-    random.GenerateName(eventName, "7zEvent");
+    random.GenerateName(eventName, Z7_UI_PRODUCT_NAME ".Event.");
     const WRes wres = event.CreateWithName(false, GetSystemString(eventName));
     if (event.IsCreated() && wres == 0)
       break;
@@ -233,7 +234,7 @@ HRESULT CompressFiles(
     arcName);
   }
   
-  return Call7zGui(params,
+  return CallArchiveGui(params,
       // (arcPathPrefix.IsEmpty()? 0: (LPCWSTR)arcPathPrefix),
       waitFinish, &event);
   MY_TRY_FINISH
@@ -247,12 +248,12 @@ static void ExtractGroupCommand(const UStringVector &arcPaths, UString &params, 
   NSynchronization::CManualResetEvent event;
   HRESULT result = CreateMap(arcPaths, fileMapping, event, params);
   if (result == S_OK)
-    result = Call7zGui(params, false, &event);
+    result = CallArchiveGui(params, false, &event);
   if (result != S_OK)
     ErrorMessageHRESULT(result);
 }
 
-void ExtractArchives(const UStringVector &arcPaths, const UString &outFolder, bool showDialog, bool elimDup, UInt32 writeZone)
+void ExtractArchives(const UStringVector &arcPaths, const UString &outFolder, bool showDialog, bool elimDup, UInt32 writeZone, bool smart)
 {
   MY_TRY_BEGIN
   UString params ('x');
@@ -261,7 +262,9 @@ void ExtractArchives(const UStringVector &arcPaths, const UString &outFolder, bo
     params += " -o";
     params += GetQuotedString(outFolder);
   }
-  if (elimDup)
+  if (smart)
+    params += " -spos";
+  else if (elimDup)
     params += " -spe";
   if (writeZone != (UInt32)(Int32)-1)
   {
@@ -336,7 +339,7 @@ void Benchmark(bool totalMode)
   if (totalMode)
     params += " -mm=*";
   AddLagePagesSwitch(params);
-  const HRESULT result = Call7zGui(params, false, NULL);
+  const HRESULT result = CallArchiveGui(params, false, NULL);
   if (result != S_OK)
     ErrorMessageHRESULT(result);
   MY_TRY_FINISH_VOID

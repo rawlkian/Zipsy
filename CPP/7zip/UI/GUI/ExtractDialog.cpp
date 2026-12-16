@@ -18,6 +18,7 @@
 #include "../FileManager/LangUtils.h"
 #include "../FileManager/resourceGui.h"
 
+#include "../Common/ExtractingFilePath.h"
 #include "ExtractDialog.h"
 #include "ExtractDialogRes.h"
 #include "ExtractRes.h"
@@ -145,7 +146,11 @@ bool CExtractDialog::OnInit()
     if (!ArcPath.IsEmpty())
     {
       s += " : ";
+      #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+      s += ArcPath.Ptr((unsigned)(ArcPath.ReverseFind_PathSepar() + 1));
+      #else
       s += ArcPath;
+      #endif
     }
     SetText(s);
     // LangSetWindowText(*this, IDD_EXTRACT);
@@ -186,6 +191,22 @@ bool CExtractDialog::OnInit()
 
   #endif
 
+  #if defined(PAWZIP_GUI) && !defined(UNDER_CE) && defined(Z7_LANG)
+  if (g_LangID.IsPrefixedBy(L"zh-"))
+  {
+    SetItemText(IDB_EXTRACT_SET_PATH, L"浏览(&B)…");
+    SetItemText(IDX_EXTRACT_NAME_ENABLE, L"子文件夹(&F)");
+    SetItemText(IDX_EXTRACT_SMART, L"智能解压");
+    SetItemText(IDOK, L"解压");
+  }
+  else
+  {
+    UString action;
+    LangString_OnlyFromLangFile(IDD_EXTRACT, action);
+    if (!action.IsEmpty())
+      SetItemText(IDOK, action);
+  }
+  #endif
   _path.Attach(GetItem(IDC_EXTRACT_PATH));
 
   UString pathPrefix = DirPath;
@@ -237,6 +258,26 @@ bool CExtractDialog::OnInit()
   // CWindow filesWindow = GetItem(IDC_EXTRACT_RADIO_FILES);
   // filesWindow.Enable(_enableFilesButton);
 
+  #if defined(PAWZIP_GUI) && !defined(UNDER_CE) && !defined(Z7_SFX)
+  if (!IsButtonCheckedBool(IDX_EXTRACT_NAME_ENABLE))
+  {
+    UString parent, leaf;
+    SplitPathToParts_Smart(DirPath, parent, leaf);
+    if (!leaf.IsEmpty() && IsPathSepar(leaf.Back()))
+      leaf.DeleteBack();
+    if (!parent.IsEmpty())
+    {
+      UString archiveDirectory, archiveName;
+      SplitPathToParts_Smart(ArcPath, archiveDirectory, archiveName);
+      if (leaf.IsEqualTo("*") || (!archiveName.IsEmpty()
+          && parent.IsEqualTo_NoCase(archiveDirectory)
+          && leaf.IsEqualTo_NoCase(GetSubFolderNameForExtract(archiveName))))
+        _smartDefaultBase = parent;
+    }
+  }
+  CheckButton(IDX_EXTRACT_SMART, SmartExtract);
+  UpdateSmartControls();
+  #endif
   NormalizePosition();
 
   return CModalDialog::OnInit();
@@ -252,6 +293,26 @@ void CExtractDialog::UpdatePasswordControl()
 }
 #endif
 
+#if defined(PAWZIP_GUI) && !defined(UNDER_CE) && !defined(Z7_SFX)
+void CExtractDialog::UpdateSmartControls()
+{
+  const bool smart = IsButtonCheckedBool(IDX_EXTRACT_SMART);
+  if (!_smartDefaultBase.IsEmpty())
+  {
+    UString current;
+    _path.GetText(current);
+    if (smart && current.IsEqualTo_NoCase(DirPath))
+      _path.SetText(_smartDefaultBase);
+    else if (!smart && current.IsEqualTo_NoCase(_smartDefaultBase))
+      _path.SetText(DirPath);
+  }
+  EnableItem(IDX_EXTRACT_NAME_ENABLE, !smart);
+  EnableItem(IDE_EXTRACT_NAME, !smart);
+  EnableItem(IDX_EXTRACT_ELIM_DUP, !smart);
+  EnableItem(IDC_EXTRACT_PATH_MODE, !smart);
+}
+#endif
+
 bool CExtractDialog::OnButtonClicked(unsigned buttonID, HWND buttonHWND)
 {
   switch (buttonID)
@@ -260,6 +321,11 @@ bool CExtractDialog::OnButtonClicked(unsigned buttonID, HWND buttonHWND)
       OnButtonSetPath();
       return true;
     #ifndef Z7_SFX
+    #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+    case IDX_EXTRACT_SMART:
+      UpdateSmartControls();
+      return true;
+    #endif
     case IDX_EXTRACT_NAME_ENABLE:
       ShowItem_Bool(IDE_EXTRACT_NAME, IsButtonCheckedBool(IDX_EXTRACT_NAME_ENABLE));
       return true;
@@ -299,7 +365,11 @@ void AddUniqueString(UStringVector &list, const UString &s)
 void CExtractDialog::OnOK()
 {
   #ifndef Z7_SFX
-  int pathMode2 = kPathModeButtonsVals[_pathMode.GetCurSel()];
+  #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+  SmartExtract = IsButtonCheckedBool(IDX_EXTRACT_SMART);
+  #endif
+  const int pathMode2 = SmartExtract ? NExtract::NPathMode::kFullPaths
+      : kPathModeButtonsVals[_pathMode.GetCurSel()];
   if (PathMode != NExtract::NPathMode::kCurPaths ||
       pathMode2 != NExtract::NPathMode::kFullPaths)
     PathMode = (NExtract::NPathMode::EEnum)pathMode2;
@@ -325,7 +395,7 @@ void CExtractDialog::OnOK()
     _info.ShowPassword.Val = showPassword;
   }
 
-  if (_info.PathMode != pathMode2)
+  if (!SmartExtract && _info.PathMode != pathMode2)
   {
     _info.PathMode_Force = true;
     _info.PathMode = (NExtract::NPathMode::EEnum)pathMode2;
@@ -373,7 +443,16 @@ void CExtractDialog::OnOK()
   #ifndef Z7_SFX
   
   const bool splitDest = IsButtonCheckedBool(IDX_EXTRACT_NAME_ENABLE);
-  if (splitDest)
+  if (SmartExtract)
+  {
+    UString parent, leaf;
+    SplitPathToParts_Smart(s, parent, leaf);
+    if (!leaf.IsEmpty() && IsPathSepar(leaf.Back()))
+      leaf.DeleteBack();
+    if (leaf.IsEqualTo("*"))
+      s = parent;
+  }
+  else if (splitDest)
   {
     UString pathName;
     _pathName.GetText(pathName);
@@ -381,7 +460,7 @@ void CExtractDialog::OnOK()
     s += pathName;
     NName::NormalizeDirPathPrefix(s);
   }
-  if (splitDest != _info.SplitDest.Val)
+  if (!SmartExtract && splitDest != _info.SplitDest.Val)
   {
     _info.SplitDest.Def = true;
     _info.SplitDest.Val = splitDest;

@@ -53,9 +53,22 @@ public:
 
 
 class CDropTarget;
+int RunQuickPdfPreviewWorker(const wchar_t *arguments);
+class CImagePreviewPane;
+class CWorkspaceNavigation;
 
 class CApp
 {
+#ifndef UNDER_CE
+  CImagePreviewPane *_imagePreview;
+  CImagePreviewPane *_hoverPreview;
+  CImagePreviewPane *_quickPreview;
+  bool _hoverPreviewEnabled;
+  bool _imagePreviewOpen;
+  CWorkspaceNavigation *_navigation;
+  bool _navigationOpen;
+  HFONT _toolbarFont;
+#endif
 public:
   NWindows::CWindow _window;
   bool ShowSystemMenu;
@@ -88,6 +101,16 @@ public:
   void ReloadLangItems();
 
   CApp():
+    #ifndef UNDER_CE
+    _imagePreview(NULL),
+    _hoverPreview(NULL),
+    _quickPreview(NULL),
+    _hoverPreviewEnabled(true),
+    _imagePreviewOpen(false),
+    _navigation(NULL),
+    _navigationOpen(true),
+    _toolbarFont(NULL),
+    #endif
     _window(NULL),
     AutoRefresh_Mode(true),
     NumPanels(2),
@@ -110,6 +133,30 @@ public:
   void Read();
   void Save();
   void ReleaseApp();
+#ifndef UNDER_CE
+  bool IsImagePreviewOpen() const { return _imagePreviewOpen; }
+  void ToggleImagePreview();
+  bool ToggleQuickPreview(CPanel &panel, HWND returnFocus);
+  bool ToggleFileBoxQuickPreview(const UString &path, HWND returnFocus);
+  bool ShowQuickPreview(const struct CImagePreviewRequest &request, HWND returnFocus);
+  bool HandleQuickPreviewInput(const MSG &message);
+  bool IsHoverPreviewEnabled() const { return _hoverPreviewEnabled; }
+  void ToggleHoverPreview();
+  void CreateHoverPreview();
+  enum { kFileBoxStackLimit = 4 };
+  bool DrawFileBoxPreview(HDC dc, const RECT &bounds, unsigned slot) const;
+  void UpdateCompactActions();
+  void QueueCompactActionsUpdate();
+  void CloseImagePreview();
+  int ImagePreviewWidth(int windowWidth) const;
+  void MoveImagePreview(int x, int y, int width, int height);
+  bool IsNavigationOpen() const { return _navigationOpen; }
+  void ToggleNavigation(bool focusSidebar = false);
+  void MoveNavigation(int y, int width, int height);
+  int NavigationWidth(int windowWidth) const;
+  void RefreshNavigation(bool reloadLanguage = false);
+  void ReleaseNavigation();
+#endif
 
   // void SetFocus(int panelIndex) { Panels[panelIndex].SetFocusToList(); }
   void SetFocusToLastItem() { Panels[LastFocusedPanel].SetFocusToLastRememberedItem(); }
@@ -301,14 +348,14 @@ public:
   void ExtractArchives() { GetFocusedPanel().ExtractArchives(); }
   void TestArchives() { GetFocusedPanel().TestArchives(); }
 
-  void OnNotify(int ctrlID, LPNMHDR pnmh);
+  LRESULT OnNotify(int ctrlID, LPNMHDR pnmh);
 
   UString PrevTitle;
   void RefreshTitle(bool always = false);
   void RefreshTitleAlways() { RefreshTitle(true); }
   void RefreshTitlePanel(unsigned panelIndex, bool always = false);
 
-  void MoveSubWindows();
+  void MoveSubWindows(bool updateHeader = true);
 };
 
 #endif

@@ -1,6 +1,7 @@
 // ContextMenu.cpp
 
 #include "StdAfx.h"
+#include "../Common/ProductName.h"
 
 #include "../../../Common/ComTry.h"
 #include "../../../Common/IntToString.h"
@@ -253,9 +254,16 @@ Z7_COMWF_B CZipContextMenu::Initialize(LPCITEMIDLIST pidlFolder, LPDATAOBJECT da
 /////////////////////////////
 // IContextMenu
 
-static LPCSTR const kMainVerb = "SevenZip";
-static LPCSTR const kOpenCascadedVerb = "SevenZip.OpenWithType.";
-static LPCSTR const kCheckSumCascadedVerb = "SevenZip.Checksum";
+#ifdef PAWZIP_GUI
+#define Z7_MENU_VERB_GROUP Z7_UI_PRODUCT_NAME
+#define Z7_MENU_VERB_PREFIX Z7_MENU_VERB_GROUP "."
+#else
+#define Z7_MENU_VERB_GROUP "SevenZip"
+#define Z7_MENU_VERB_PREFIX Z7_MENU_VERB_GROUP
+#endif
+static LPCSTR const kMainVerb = Z7_MENU_VERB_PREFIX;
+static LPCSTR const kOpenCascadedVerb = Z7_MENU_VERB_GROUP ".OpenWithType.";
+static LPCSTR const kCheckSumCascadedVerb = Z7_MENU_VERB_GROUP ".Checksum";
 
 
 struct CContextMenuCommand
@@ -274,6 +282,7 @@ static const CContextMenuCommand g_Commands[] =
   CMD_REC( kExtract,     "Extract",     IDS_CONTEXT_EXTRACT),
   CMD_REC( kExtractHere, "ExtractHere", IDS_CONTEXT_EXTRACT_HERE),
   CMD_REC( kExtractTo,   "ExtractTo",   IDS_CONTEXT_EXTRACT_TO),
+  CMD_REC( kExtractSmart, "ExtractSmart", IDS_CONTEXT_EXTRACT_SMART),
   CMD_REC( kTest,        "Test",        IDS_CONTEXT_TEST),
   CMD_REC( kCompress,           "Compress",           IDS_CONTEXT_COMPRESS),
   CMD_REC( kCompressEmail,      "CompressEmail",      IDS_CONTEXT_COMPRESS_EMAIL),
@@ -427,48 +436,6 @@ static void MyAddSubMenu(
 }
 
 
-static const char * const kArcExts[] =
-{
-    "7z"
-  , "bz2"
-  , "gz"
-  , "rar"
-  , "zip"
-};
-
-static bool IsItArcExt(const UString &ext)
-{
-  for (unsigned i = 0; i < Z7_ARRAY_SIZE(kArcExts); i++)
-    if (ext.IsEqualTo_Ascii_NoCase(kArcExts[i]))
-      return true;
-  return false;
-}
-
-UString GetSubFolderNameForExtract(const UString &arcName);
-UString GetSubFolderNameForExtract(const UString &arcName)
-{
-  int dotPos = arcName.ReverseFind_Dot();
-  if (dotPos < 0)
-    return Get_Correct_FsFile_Name(arcName) + L'~';
-
-  const UString ext = arcName.Ptr(dotPos + 1);
-  UString res = arcName.Left(dotPos);
-  res.TrimRight();
-  dotPos = res.ReverseFind_Dot();
-  if (dotPos > 0)
-  {
-    const UString ext2 = res.Ptr(dotPos + 1);
-    if ((ext.IsEqualTo_Ascii_NoCase("001") && IsItArcExt(ext2))
-        || (ext.IsEqualTo_Ascii_NoCase("rar") &&
-          (  ext2.IsEqualTo_Ascii_NoCase("part001")
-          || ext2.IsEqualTo_Ascii_NoCase("part01")
-          || ext2.IsEqualTo_Ascii_NoCase("part1"))))
-      res.DeleteFrom(dotPos);
-    res.TrimRight();
-  }
-  return Get_Correct_FsFile_Name(res);
-}
-
 static void ReduceString(UString &s)
 {
   const unsigned kMaxSize = 64;
@@ -582,6 +549,42 @@ static HRESULT RETURN_WIN32_LastError_AS_HRESULT()
 */
     
 
+static HBITMAP LoadContextMenuLogo()
+{
+  #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+  static const HICON icon = (HICON)::LoadImageW(g_hInstance, MAKEINTRESOURCEW(IDI_ICON),
+      IMAGE_ICON, 32, 32, LR_SHARED);
+  if (!icon)
+    return NULL;
+  const int size = ::GetSystemMetrics(SM_CXMENUCHECK);
+  BITMAPINFO info = {};
+  info.bmiHeader.biSize = sizeof(info.bmiHeader);
+  info.bmiHeader.biWidth = size;
+  info.bmiHeader.biHeight = -size;
+  info.bmiHeader.biPlanes = 1;
+  info.bmiHeader.biBitCount = 32;
+  void *pixels = NULL;
+  HBITMAP bitmap = ::CreateDIBSection(NULL, &info, DIB_RGB_COLORS, &pixels, NULL, 0);
+  if (!bitmap)
+    return NULL;
+  HDC dc = ::CreateCompatibleDC(NULL);
+  if (dc)
+  {
+    memset(pixels, 0, (size_t)size * size * 4);
+    const HGDIOBJ old = ::SelectObject(dc, bitmap);
+    const BOOL drawn = ::DrawIconEx(dc, 0, 0, icon, size, size, 0, NULL, DI_NORMAL);
+    ::SelectObject(dc, old);
+    ::DeleteDC(dc);
+    if (drawn)
+      return bitmap;
+  }
+  ::DeleteObject(bitmap);
+  return NULL;
+  #else
+  return ::LoadBitmap(g_hInstance, MAKEINTRESOURCE(IDB_MENU_LOGO));
+  #endif
+}
+
 Z7_COMWF_B CZipContextMenu::QueryContextMenu(HMENU hMenu, UINT indexMenu,
       UINT commandIDFirst, UINT commandIDLast, UINT flags)
 {
@@ -641,7 +644,7 @@ Z7_COMWF_B CZipContextMenu::QueryContextMenu(HMENU hMenu, UINT indexMenu,
   {
     ODS("### 45")
     if (!_bitmap)
-      _bitmap = ::LoadBitmap(g_hInstance, MAKEINTRESOURCE(IDB_MENU_LOGO));
+      _bitmap = LoadContextMenuLogo();
     bitmap = _bitmap;
   }
 
@@ -854,6 +857,16 @@ Z7_COMWF_B CZipContextMenu::QueryContextMenu(HMENU hMenu, UINT indexMenu,
           MyInsertMenu(popupMenu, subIndex++, currentCommandID++, mainString, bitmap);
         }
 
+        #ifndef UNDER_CE
+        if ((contextMenuFlags & NContextMenuFlags::kExtractSmart) != 0)
+        {
+          CCommandMapItem cmi;
+          cmi.Folder = baseFolder;
+          AddCommand(kExtractSmart, mainString, cmi);
+          MyInsertMenu(popupMenu, subIndex++, currentCommandID++, mainString, bitmap);
+        }
+        #endif
+
         if ((contextMenuFlags & NContextMenuFlags::kExtractTo) != 0)
         {
           // Extract To
@@ -1015,7 +1028,12 @@ Z7_COMWF_B CZipContextMenu::QueryContextMenu(HMENU hMenu, UINT indexMenu,
     CMenu menu;
     menu.Attach(hMenu);
     menuDestroyer.Disable();
-    MyAddSubMenu(_commandMap, kMainVerb, menu, indexMenu++, currentCommandID++, (UString)"7-Zip",
+    MyAddSubMenu(_commandMap, kMainVerb, menu, indexMenu++, currentCommandID++,
+        #ifdef PAWZIP_GUI
+        (UString)"Originium",
+        #else
+        (UString)"7-Zip",
+        #endif
         popupMenu, // popupMenu.Detach(),
         bitmap);
   }
@@ -1184,9 +1202,11 @@ int CZipContextMenu::FindVerb(const UString &verb) const
   return -1;
 }
 
-static UString Get7zFmPath()
+static UString GetFileManagerPath()
 {
-  return fs2us(NWindows::NDLL::GetModuleDirPrefix()) + L"7zFM.exe";
+  UString path = fs2us(NWindows::NDLL::GetModuleDirPrefix());
+  path += Z7_FM_EXE;
+  return path;
 }
 
 
@@ -1270,12 +1290,13 @@ HRESULT CZipContextMenu::InvokeCommandCommon(const CCommandMapItem &cmi)
           params += " -t";
           params += cmi.ArcType;
         }
-        MyCreateProcess(Get7zFmPath(), params);
-        break;
+        const WRes result = MyCreateProcess(GetFileManagerPath(), params);
+        return HRESULT_FROM_WIN32(result);
       }
       case kExtract:
       case kExtractHere:
       case kExtractTo:
+      case kExtractSmart:
       {
         if (_attribs.FirstDirIndex != -1)
         {
@@ -1285,7 +1306,7 @@ HRESULT CZipContextMenu::InvokeCommandCommon(const CCommandMapItem &cmi)
         ExtractArchives(_fileNames, cmi.Folder,
             (cmdID == kExtract), // showDialog
             (cmdID == kExtractTo) && _elimDup.Val, // elimDup
-            _writeZone
+            _writeZone, cmdID == kExtractSmart
             );
         break;
       }
@@ -1330,13 +1351,12 @@ HRESULT CZipContextMenu::InvokeCommandCommon(const CCommandMapItem &cmi)
             cmdID == kCompress ||
             cmdID == kCompressEmail;
         const bool addExtension = showDialog;
-        CompressFiles(cmi.Folder,
+        return CompressFiles(cmi.Folder,
             arcName, cmi.ArcType,
             addExtension,
             _fileNames, email, showDialog,
             false // waitFinish
             );
-        break;
       }
       
       case kHash_CRC32:
@@ -1642,10 +1662,10 @@ Z7_COMWF_B CZipExplorerCommand::GetTitle(IShellItemArray *psiItemArray, LPWSTR *
   if (IsRoot)
   {
     LoadItems(psiItemArray);
-    name = "7-Zip"; //  "New"
+    name = Z7_UI_PRODUCT_NAME;
   }
   else
-    name = "7-Zip item";
+    name = Z7_UI_PRODUCT_NAME " item";
   
   if (!_commandMap_Cur.IsEmpty())
   {
@@ -1667,11 +1687,10 @@ Z7_COMWF_B CZipExplorerCommand::GetIcon(IShellItemArray * /* psiItemArray */, LP
   // COM_TRY_BEGIN
   *ppszIcon = NULL;
   // return E_NOTIMPL;
-  UString imageName = fs2us(NWindows::NDLL::GetModuleDirPrefix());
-  // imageName += "7zG.exe";
-  imageName += "7-zip.dll";
-  // imageName += ",190";
-  return My_SHStrDupW(imageName, ppszIcon);
+  FString modulePath;
+  if (!NWindows::NDLL::MyGetModuleFileName(modulePath))
+    return E_FAIL;
+  return My_SHStrDupW(fs2us(modulePath), ppszIcon);
   // COM_TRY_END
 }
 

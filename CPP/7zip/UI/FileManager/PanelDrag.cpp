@@ -29,6 +29,8 @@
 #include "EnumFormatEtc.h"
 #include "FormatUtils.h"
 #include "LangUtils.h"
+#include "ViewSettings.h"
+#include "FileBox.h"
 
 #include "resource.h"
 #include "../Explorer/resource.h"
@@ -196,6 +198,11 @@ static const UInt32 k_TargetFlags_WasProcessed    = 1 << 2;
 static const UInt32 k_TargetFlags_DoNotWaitFinish = 1 << 3;
 static const UInt32 k_TargetFlags_WaitFinish      = 1 << 4;
 static const UInt32 k_TargetFlags_MenuWasShown    = 1 << 16;
+
+#ifndef UNDER_CE
+static const UInt32 k_SourceFlags_FileBoxArchive = 1 << 16;
+static const UInt32 k_TargetFlags_StageForFileBox = 1 << 17;
+#endif
 
 struct CDataObject_TransferBase
 {
@@ -394,6 +401,9 @@ class CDropTarget Z7_final:
   STDMETHOD(Drop)(IDataObject *dataObject, DWORD keyState, POINTL pt, DWORD *effect) Z7_override;
 
   bool m_IsRightButton;
+#ifndef UNDER_CE
+  bool m_FileBoxArchiveDrop;
+#endif
   bool m_GetTransfer_WasSuccess;
   bool m_DropIsAllowed;      // = true, if data IDataObject can return CF_HDROP (so we can get list of paths)
   bool m_PanelDropIsAllowed; // = false, if current target_panel is source_panel.
@@ -1125,6 +1135,10 @@ Z7_COMWF_B CDataObject::GetData(LPFORMATETC etc, LPSTGMEDIUM medium)
     if (IsTempFiles)
     {
       transfer.Flags |= k_SourceFlags_TempFiles;
+      #ifndef UNDER_CE
+      if (Panel && Panel->IsArcFolder())
+        transfer.Flags |= k_SourceFlags_FileBoxArchive;
+      #endif
       transfer.Flags |= k_SourceFlags_WaitFinish;
       transfer.Flags |= k_SourceFlags_NeedExtractOpToFs;
       if (UsePreGlobal)
@@ -1691,6 +1705,19 @@ void CPanel::OnDrag(LPNMLISTVIEW /* nmListView */, bool isRightButton)
   PRF("=== After DoDragDrop()");
   _panelCallback->DragEnd();
 
+  #ifndef UNDER_CE
+  // Ordinary archive drags use a short-lived staging folder. File Box needs
+  // a separate location whose paths stay valid after DoDragDrop returns.
+  if (res == DRAGDROP_S_DROP && effect == DROPEFFECT_COPY && !isFSFolder
+      && dataObjectSpec->m_Transfer_WasSet
+      && dataObjectSpec->m_Transfer.Target.FuncType == k_DragTargetMode_Drop_End
+      && (dataObjectSpec->m_Transfer.Target.Flags & k_TargetFlags_StageForFileBox))
+  {
+    StageFileBoxArchiveItems(*this, indices);
+    return;
+  }
+  #endif
+
   /*
     Win10 drag and drop to Explorer:
       DoDragDrop() output variables:
@@ -1807,6 +1834,9 @@ void CPanel::OnDrag(LPNMLISTVIEW /* nmListView */, bool isRightButton)
 
 CDropTarget::CDropTarget():
       m_IsRightButton(false),
+      #ifndef UNDER_CE
+      m_FileBoxArchiveDrop(false),
+      #endif
       m_GetTransfer_WasSuccess(false),
       m_DropIsAllowed(false),
       m_PanelDropIsAllowed(false),
@@ -1836,6 +1866,9 @@ void CDropTarget::ClearState()
   m_DataObject.Release();
   m_SourcePaths.Clear();
 
+  #ifndef UNDER_CE
+  m_FileBoxArchiveDrop = false;
+  #endif
   m_IsRightButton = false;
 
   m_GetTransfer_WasSuccess = false;
@@ -2387,6 +2420,31 @@ void CDropTarget::LoadNames_From_DataObject(IDataObject *dataObject)
 }
 
 
+#ifndef UNDER_CE
+static DWORD FileBoxDropEffect(bool available, DWORD allowed)
+{
+  if (!available)
+    return DROPEFFECT_NONE;
+  return (allowed & DROPEFFECT_LINK) ? DROPEFFECT_LINK : (allowed & DROPEFFECT_COPY);
+}
+
+void DragFileBoxReferences(const UStringVector &paths)
+{
+  if (paths.IsEmpty())
+    return;
+  CDataObject *spec = new CDataObject;
+  CMyComPtr<IDataObject> data = spec;
+  if (!CopyNamesToHGlobal(spec->m_hGlobal_HDROP_Final, paths))
+    return;
+  CDropSource *source = new CDropSource;
+  CMyComPtr<IDropSource> drop = source;
+  source->DataObjectSpec = spec;
+  source->DataObject = data;
+  DWORD effect = DROPEFFECT_NONE;
+  ::DoDragDrop(data, drop, DROPEFFECT_COPY | DROPEFFECT_LINK, &effect);
+}
+#endif
+
 Z7_COMWF_B CDropTarget::DragEnter(IDataObject *dataObject, DWORD keyState, POINTL pt, DWORD *effect)
 {
   /* *(effect):
@@ -2398,6 +2456,21 @@ Z7_COMWF_B CDropTarget::DragEnter(IDataObject *dataObject, DWORD keyState, POINT
   PRF_(Print_Point("CDropTarget::DragEnter", keyState, pt, *effect))
   try {
 
+  #ifndef UNDER_CE
+  if (IsPawzipFileBoxMode())
+  {
+    ClearState();
+    CDataObject_GetTransfer source;
+    if (DataObject_GetData_GetTransfer(dataObject, m_Format_7zip_GetTransfer, source)
+        && (source.Flags & k_SourceFlags_TempFiles))
+      m_FileBoxArchiveDrop = (source.Flags & k_SourceFlags_FileBoxArchive) != 0;
+    else
+      LoadNames_From_DataObject(dataObject);
+    *effect = m_FileBoxArchiveDrop ? (*effect & DROPEFFECT_COPY)
+        : FileBoxDropEffect(m_DropIsAllowed && !m_SourcePaths.IsEmpty(), *effect);
+    return S_OK;
+  }
+  #endif
   if ((keyState & (MK_RBUTTON | MK_MBUTTON)) != 0)
     m_IsRightButton = true;
 
@@ -2459,6 +2532,14 @@ Z7_COMWF_B CDropTarget::DragOver(DWORD keyState, POINTL pt, DWORD *effect)
   try {
   /* we suppose that source names were not changed after DragEnter()
      so we don't request GetNames_From_DataObject() for each call of DragOver() */
+  #ifndef UNDER_CE
+  if (IsPawzipFileBoxMode())
+  {
+    *effect = m_FileBoxArchiveDrop ? (*effect & DROPEFFECT_COPY)
+        : FileBoxDropEffect(m_DropIsAllowed && !m_SourcePaths.IsEmpty(), *effect);
+    return S_OK;
+  }
+  #endif
   PositionCursor(pt);
   CTargetTransferInfo target;
   target.FuncType = k_DragTargetMode_Over;
@@ -2514,6 +2595,31 @@ Z7_COMWF_B CDropTarget::Drop(IDataObject *dataObject, DWORD keyState,
   DWORD opEffect = DROPEFFECT_NONE;
 
   try {
+  #ifndef UNDER_CE
+  if (IsPawzipFileBoxMode())
+  {
+    if (m_FileBoxArchiveDrop)
+    {
+      CTargetTransferInfo target;
+      target.Flags = k_TargetFlags_StageForFileBox;
+      target.FuncType = k_DragTargetMode_Drop_End;
+      target.Cmd_Effect = DROPEFFECT_COPY;
+      target.KeyState = keyState;
+      target.OkEffects = *effect;
+      target.Point = pt;
+      *effect = (*effect & DROPEFFECT_COPY) && SendToSource_TransferInfo(dataObject, target)
+          ? DROPEFFECT_COPY : DROPEFFECT_NONE;
+      ClearState();
+      return S_OK;
+    }
+
+    UStringVector paths = m_SourcePaths;
+    const DWORD offered = FileBoxDropEffect(m_DropIsAllowed && !paths.IsEmpty(), *effect);
+    ClearState();
+    *effect = offered && AddFileBoxReferences(App->_window, paths) == S_OK ? offered : DROPEFFECT_NONE;
+    return S_OK;
+  }
+  #endif
   // we don't need m_DataObject reference anymore, because we use local (dataObject)
   m_DataObject.Release();
 

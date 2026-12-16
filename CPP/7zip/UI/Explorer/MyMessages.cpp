@@ -1,6 +1,7 @@
 // MyMessages.cpp
 
 #include "StdAfx.h"
+#include "../Common/ProductName.h"
 
 #include "MyMessages.h"
 
@@ -16,7 +17,7 @@ extern bool g_DisableUserQuestions;
 void ShowErrorMessage(HWND window, LPCWSTR message)
 {
   if (!g_DisableUserQuestions)
-    ::MessageBoxW(window, message, L"7-Zip", MB_OK | MB_ICONSTOP);
+    ::MessageBoxW(window, message, Z7_UI_PRODUCT_NAME_W, MB_OK | MB_ICONSTOP);
 }
 
 void ShowErrorMessageHwndRes(HWND window, UInt32 resID)

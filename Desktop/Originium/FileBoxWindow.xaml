@@ -1,0 +1,232 @@
+<Window x:Class="Originium.FileBoxWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Originium"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Originium · 文件盒" Width="400" Height="320" MinWidth="400" MinHeight="320"
+        WindowStyle="None" WindowStartupLocation="CenterScreen" Background="{DynamicResource Backdrop}" Foreground="{DynamicResource Ink}"
+        FontFamily="Segoe UI Variable Text, Microsoft YaHei UI" FontSize="13" UseLayoutRounding="True" SnapsToDevicePixels="True"
+        Icon="Assets/Originium.ico" AllowDrop="True" DragOver="FileBoxDragOver" Drop="FileBoxDrop" PreviewKeyDown="FileBoxKeyDown">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="42" ResizeBorderThickness="5" CornerRadius="8"
+                            GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
+    </shell:WindowChrome.WindowChrome>
+    <Window.Resources>
+        <Style x:Key="BoxAction" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Width" Value="30"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Background" Value="{DynamicResource ControlSurface}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="18">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource Hover}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource Selected}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Surface" Property="Opacity" Value=".40"/>
+                            </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="Tag" Value="Primary"/>
+                                    <Condition Property="IsMouseOver" Value="True"/>
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource PrimaryHover}"/>
+                            </MultiTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="BoxCaptionAction" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Width" Value="42"/>
+            <Setter Property="Height" Value="39"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+        </Style>
+    </Window.Resources>
+    <Border Background="{DynamicResource Backdrop}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8">
+    <Grid x:Name="WindowContent">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="42"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition x:Name="FilesRow" Height="0"/>
+        </Grid.RowDefinitions>
+        <Border Background="{DynamicResource TabBarSurface}" BorderBrush="{DynamicResource Divider}" BorderThickness="0,0,0,1">
+            <Grid>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <Image Source="Assets/Originium.ico" Width="19" Height="19"/>
+                    <TextBlock Text="文件盒" VerticalAlignment="Center" FontSize="13" FontWeight="Medium" Margin="8,0,0,0"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button x:Name="PinButton" Style="{StaticResource BoxCaptionAction}" Click="PinClick" ToolTip="窗口置顶"
+                            AutomationProperties.Name="窗口置顶">
+                        <Path x:Name="PinGlyph" Data="M 5,1 L 11,1 L 10,7 L 13,10 L 13,11 L 3,11 L 3,10 L 6,7 Z M 8,11 L 8,15"
+                              Stroke="{Binding Foreground, ElementName=PinButton}" StrokeThickness="1.35"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stretch="Uniform" Width="13" Height="14"/>
+                    </Button>
+                    <Button Style="{StaticResource BoxCaptionAction}" Click="CloseBoxClick" ToolTip="关闭" AutomationProperties.Name="关闭">
+                        <local:KubaiIcon NameKey="Close" Width="13" Height="13"/>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+        <Grid Grid.Row="1" Margin="12,10,12,12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="10"/>
+                <RowDefinition Height="30"/>
+            </Grid.RowDefinitions>
+            <Border x:Name="Overview" CornerRadius="8" Background="{DynamicResource FileBoxDesk}"
+                    BorderBrush="{DynamicResource Line}" BorderThickness="1">
+                <Grid>
+                    <StackPanel x:Name="EmptyOverview" VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <Border Height="52" Width="52" CornerRadius="26" Background="{DynamicResource ToolbarSurface}" HorizontalAlignment="Center">
+                            <local:KubaiIcon NameKey="Plus" Width="29" Height="29" Foreground="{DynamicResource Ink}"/>
+                        </Border>
+                        <TextBlock Text="拖入文件，或点击添加" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                    </StackPanel>
+                    <ItemsControl x:Name="OverviewCards" Margin="10,0" IsHitTestVisible="False" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><local:FileBoxStackPanel/></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Border Background="{DynamicResource PhotoMat}" CornerRadius="2"
+                                            Effect="{DynamicResource ControlDepth}" IsHitTestVisible="False"/>
+                                    <Border Background="{DynamicResource PhotoMat}" BorderBrush="#7A99938B"
+                                            BorderThickness="1" CornerRadius="2" Padding="3">
+                                    <Grid ClipToBounds="True">
+                                        <Grid VerticalAlignment="Center">
+                                            <Grid.Style>
+                                                <Style TargetType="Grid">
+                                                    <Setter Property="HorizontalAlignment" Value="Center"/>
+                                                    <Setter Property="Width" Value="36"/>
+                                                    <Setter Property="Height" Value="36"/>
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Thumbnail}" Value="{x:Null}">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Grid.Style>
+                                            <local:KubaiIcon NameKey="{Binding Item.Icon}" Foreground="{DynamicResource Accent}">
+                                                <local:KubaiIcon.Style>
+                                                    <Style TargetType="{x:Type local:KubaiIcon}">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Item.FileTypeImage}" Value="{x:Null}">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </local:KubaiIcon.Style>
+                                            </local:KubaiIcon>
+                                            <Image Source="{Binding Item.FileTypeImage}" Stretch="Uniform"/>
+                                        </Grid>
+                                        <Image Source="{Binding Thumbnail}" Stretch="UniformToFill"/>
+                                    </Grid>
+                                    </Border>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Border x:Name="MoreBadge" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Margin="0,0,9,13" Padding="10,1" MinWidth="46" CornerRadius="6" Background="{DynamicResource Primary}">
+                        <TextBlock x:Name="MoreLabel" Foreground="{DynamicResource OnPrimary}" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                    </Border>
+                </Grid>
+            </Border>
+            <Grid Grid.Row="2">
+                <Button x:Name="AddButton" HorizontalAlignment="Left" Style="{StaticResource BoxAction}" Tag="Primary"
+                        Background="{DynamicResource Primary}" Foreground="{DynamicResource OnPrimary}" Click="AddFilesClick"
+                        ToolTip="添加文件" AutomationProperties.Name="添加文件">
+                    <local:KubaiIcon NameKey="Plus" Width="17" Height="17"/>
+                </Button>
+                <Button x:Name="ToggleButton" Width="114" HorizontalAlignment="Center" Style="{StaticResource BoxAction}"
+                        Click="ToggleClick" ToolTip="查看文件" AutomationProperties.Name="查看文件">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="FileCount" Text="0 个文件" VerticalAlignment="Center"/>
+                        <Path x:Name="ToggleGlyph" Data="M 0,0 L 5,5 L 10,0" Width="10" Height="5" Stretch="Uniform"
+                              Margin="12,0,0,0" VerticalAlignment="Center" Stroke="{Binding Foreground, ElementName=ToggleButton}"
+                              StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="RemoveButton" HorizontalAlignment="Right" Style="{StaticResource BoxAction}"
+                        IsEnabled="False" Click="RemoveClick" ToolTip="在列表中管理文件" AutomationProperties.Name="在列表中管理文件">
+                    <local:KubaiIcon NameKey="Delete" Width="17" Height="17"/>
+                </Button>
+            </Grid>
+        </Grid>
+        <Border x:Name="FilesPanel" Grid.Row="2" Visibility="Collapsed" Margin="12,4,12,12" Padding="6,5"
+                CornerRadius="14" Background="{DynamicResource FileBoxSurface}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+            <ListBox x:Name="Files" AutomationProperties.Name="文件盒引用" SelectionMode="Extended" Background="Transparent" BorderThickness="0"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="FilesSelectionChanged"
+                     MouseDoubleClick="FilesDoubleClick" PreviewMouseLeftButtonDown="FilesMouseDown" PreviewMouseMove="FilesMouseMove">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="Background" Value="Transparent"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border x:Name="RowSurface" Background="{TemplateBinding Background}" Padding="4,1" CornerRadius="5">
+                                        <ContentPresenter/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="RowSurface" Property="Background" Value="{DynamicResource Hover}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="RowSurface" Property="Background" Value="{DynamicResource Selected}"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <DockPanel Height="19" ToolTip="{Binding Path}">
+                            <Grid DockPanel.Dock="Left" Width="16" Height="16" Margin="0,0,5,0">
+                                <local:KubaiIcon NameKey="{Binding Icon}" Foreground="{DynamicResource Accent}">
+                                    <local:KubaiIcon.Style>
+                                        <Style TargetType="{x:Type local:KubaiIcon}">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding FileTypeImage}" Value="{x:Null}">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </local:KubaiIcon.Style>
+                                </local:KubaiIcon>
+                                <Image Source="{Binding FileTypeImage}" Stretch="Uniform"/>
+                            </Grid>
+                            <TextBlock Text="{Binding DisplayName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+        <Path Grid.Row="2" HorizontalAlignment="Right" VerticalAlignment="Bottom" IsHitTestVisible="False"
+              Margin="0,0,3,3" Width="14" Height="14" Stretch="None" Opacity=".65"
+              Data="M 13,2 L 2,13 M 13,7 L 7,13 M 13,12 L 12,13"
+              Stroke="{DynamicResource Muted}" StrokeThickness=".8"/>
+    </Grid>
+    </Border>
+</Window>

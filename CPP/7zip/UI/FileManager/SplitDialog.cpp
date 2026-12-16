@@ -1,6 +1,7 @@
 // SplitDialog.cpp
 
 #include "StdAfx.h"
+#include "../Common/ProductName.h"
 
 #include "../../../Windows/FileName.h"
 
@@ -107,7 +108,7 @@ void CSplitDialog::OnOK()
   volumeString.Trim();
   if (!ParseVolumeSizes(volumeString, VolumeSizes) || VolumeSizes.Size() == 0)
   {
-    ::MessageBoxW(*this, LangString(IDS_INCORRECT_VOLUME_SIZE), L"7-Zip", MB_ICONERROR);
+    ::MessageBoxW(*this, LangString(IDS_INCORRECT_VOLUME_SIZE), Z7_UI_PRODUCT_NAME_W, MB_ICONERROR);
     return;
   }
   CModalDialog::OnOK();

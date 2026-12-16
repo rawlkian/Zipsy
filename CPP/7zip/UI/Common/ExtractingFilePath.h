@@ -27,5 +27,10 @@ UString Get_Correct_FsFile_Name(const UString &name);
 void Correct_FsPath(bool absIsAllowed, bool keepAndReplaceEmptyPrefixes, UStringVector &parts, bool isDir);
 
 UString MakePathFromParts(const UStringVector &parts);
+UString GetSubFolderNameForExtract(const UString &archiveName);
+
+#ifdef _WIN32
+HRESULT CreateSmartExtractFolder(FString &path, const UString &archiveName);
+#endif
 
 #endif

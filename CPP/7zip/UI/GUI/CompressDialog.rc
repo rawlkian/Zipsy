@@ -1,4 +1,5 @@
 #include "CompressDialogRes.h"
+#include "../Common/ProductName.h"
 #include "../../GuiCommon.rc"
 
 #define xc 400
@@ -55,7 +56,91 @@
 
 #define yPsw (yOpt + GROUP_Y_SIZE + 8)
 
-IDD_COMPRESS  DIALOG  0, 0, xs, ys  MY_MODAL_DIALOG_STYLE  MY_FONT
+#if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+#undef yc
+#define actionY 319
+#define actionHeight 17
+#define yc (actionY + actionHeight + 5 - m - m)
+#define formLeft m
+#define formRight (m + 204)
+#define fieldWidth 196
+
+IDD_COMPRESS DIALOG 0, 0, xs, ys MY_MODAL_DIALOG_STYLE MY_DENSE_FONT
+CAPTION "New archive"
+BEGIN
+  LTEXT     "Create archive", IDT_CRATE_ARCHIVE_HEADING, m, 7, xc - 196, 18, SS_NOPREFIX
+  PUSHBUTTON "Presets...", IDB_COMPRESS_PRESETS, (m + xc - 190), 8, 90, actionHeight
+  PUSHBUTTON "Simple mode", IDB_COMPRESS_VIEW, (m + xc - 94), 8, 94, actionHeight
+  LTEXT     "&Archive name:", IDT_COMPRESS_ARCHIVE, m, 29, xc, 9
+  COMBOBOX  IDC_COMPRESS_ARCHIVE, m, 41, xc - 56, 112, MY_COMBO_WITH_EDIT
+  PUSHBUTTON "Browse...", IDB_COMPRESS_SET_ARCHIVE, (m + xc - 50), 39, 50, 17
+  LTEXT     "Destination", IDT_CRATE_DESTINATION, m, 61, 58, 9, SS_NOPREFIX
+  LTEXT     "", IDT_COMPRESS_ARCHIVE_FOLDER, (m + 60), 61, (xc - 60), 9, SS_NOPREFIX | SS_PATHELLIPSIS
+
+  LTEXT      "Quick presets", IDT_COMPRESS_QUICK_PRESETS, m, 79, xc, 10, SS_NOPREFIX
+  PUSHBUTTON "Share (ZIP)", IDB_COMPRESS_SHARE, m, 91, 95, 25
+  PUSHBUTTON "Fast (ZIP)", IDB_COMPRESS_FAST, (m + 102), 91, 95, 25
+  PUSHBUTTON "Smallest (7z)", IDB_COMPRESS_SMALL, (m + 204), 91, 95, 25
+  PUSHBUTTON "Store (ZIP)", IDB_COMPRESS_STORE, (m + 306), 91, 94, 25
+
+  LTEXT     "Archive &format:", IDT_COMPRESS_FORMAT, formLeft, 78, fieldWidth, 9
+  COMBOBOX  IDC_COMPRESS_FORMAT, formLeft, 89, fieldWidth, 92, MY_COMBO | CBS_SORT
+  LTEXT     "Compression &level:", IDT_COMPRESS_LEVEL, formRight, 78, fieldWidth, 9
+  COMBOBOX  IDC_COMPRESS_LEVEL, formRight, 89, fieldWidth, 92, MY_COMBO
+
+  LTEXT     "Compression &method:", IDT_COMPRESS_METHOD, formLeft, 110, fieldWidth, 9
+  COMBOBOX  IDC_COMPRESS_METHOD, formLeft, 121, fieldWidth, 90, MY_COMBO
+  LTEXT     "&Dictionary size:", IDT_COMPRESS_DICTIONARY, formRight, 110, fieldWidth, 9
+  COMBOBOX  IDC_COMPRESS_DICTIONARY, formRight, 121, fieldWidth, 130, MY_COMBO
+
+  LTEXT     "Split to &volumes, bytes:", IDT_SPLIT_TO_VOLUMES, formLeft, 142, fieldWidth, 9
+  COMBOBOX  IDC_COMPRESS_VOLUME, formLeft, 153, fieldWidth, 75, MY_COMBO_WITH_EDIT
+  LTEXT     "Number of CPU &threads:", IDT_COMPRESS_THREADS, formRight, 142, fieldWidth, 9
+  COMBOBOX  IDC_COMPRESS_THREADS, formRight, 153, (fieldWidth - 42), 95, MY_COMBO
+  RTEXT     "", IDT_COMPRESS_HARDWARE_THREADS, (formRight + fieldWidth - 40), 155, 40, 12, SS_NOPREFIX
+
+  GROUPBOX  "Options", IDG_COMPRESS_OPTIONS, m, 175, fieldWidth, 105
+  LTEXT     "&Word size:", IDT_COMPRESS_ORDER, (formLeft + 6), 188, 87, 9
+  COMBOBOX  IDC_COMPRESS_ORDER, (formLeft + 96), 186, 94, 112, MY_COMBO
+  LTEXT     "&Solid Block size:", IDT_COMPRESS_SOLID, (formLeft + 6), 204, 87, 9
+  COMBOBOX  IDC_COMPRESS_SOLID, (formLeft + 96), 202, 94, 112, MY_COMBO
+  LTEXT     "&Update mode:", IDT_COMPRESS_UPDATE_MODE, (formLeft + 6), 220, 87, 9
+  COMBOBOX  IDC_COMPRESS_UPDATE_MODE, (formLeft + 96), 218, 94, 86, MY_COMBO
+  LTEXT     "Path mode:", IDT_COMPRESS_PATH_MODE, (formLeft + 6), 236, 87, 9
+  COMBOBOX  IDC_COMPRESS_PATH_MODE, (formLeft + 96), 234, 94, 86, MY_COMBO
+  CONTROL   "Create SF&X archive", IDX_COMPRESS_SFX, MY_CHECKBOX, (formLeft + 6), 251, 88, 10
+  CONTROL   "Compress shared files", IDX_COMPRESS_SHARED, MY_CHECKBOX, (formLeft + 96), 251, 94, 10
+  CONTROL   "Delete files after compression", IDX_COMPRESS_DEL, MY_CHECKBOX, (formLeft + 6), 265, 184, 10
+
+  GROUPBOX  "Encryption", IDG_COMPRESS_ENCRYPTION, formRight, 175, fieldWidth, 105
+  LTEXT     "Enter &password:", IDT_PASSWORD_ENTER, (formRight + 6), 186, 90, 9
+  LTEXT     "Reenter password:", IDT_PASSWORD_REENTER, (formRight + 100), 186, 91, 9
+  EDITTEXT  IDE_COMPRESS_PASSWORD1, (formRight + 6), 199, 90, 15, ES_PASSWORD | ES_AUTOHSCROLL
+  EDITTEXT  IDE_COMPRESS_PASSWORD2, (formRight + 100), 199, 90, 15, ES_PASSWORD | ES_AUTOHSCROLL
+  CONTROL   "Show Password", IDX_PASSWORD_SHOW, MY_CHECKBOX, (formRight + 6), 222, 184, 10
+  LTEXT     "&Encryption method:", IDT_COMPRESS_ENCRYPTION_METHOD, (formRight + 6), 242, 92, 9
+  COMBOBOX  IDC_COMPRESS_ENCRYPTION_METHOD, (formRight + 100), 240, 90, 94, MY_COMBO
+  CONTROL   "Encrypt file &names", IDX_COMPRESS_ENCRYPT_FILE_NAMES, MY_CHECKBOX, (formRight + 6), 265, 184, 10
+
+  LTEXT     "Parameters:", IDT_COMPRESS_PARAMETERS, m, 289, 52, 9
+  EDITTEXT  IDE_COMPRESS_PARAMETERS, (m + 55), 286, 141, 15, ES_AUTOHSCROLL
+  LTEXT     "Compression memory:", IDT_COMPRESS_MEMORY, formRight, 286, 79, 9
+  LTEXT     "", IDT_COMPRESS_MEMORY_VALUE, (formRight + 81), 286, 63, MY_TEXT_NOPREFIX
+  COMBOBOX  IDC_COMPRESS_MEM_USE, (formRight + 146), 284, 50, 100, MY_COMBO
+  LTEXT     "Decompression memory:", IDT_COMPRESS_MEMORY_DE, formRight, 298, 94, 9
+  LTEXT     "", IDT_COMPRESS_MEMORY_DE_VALUE, (formRight + 97), 298, 99, MY_TEXT_NOPREFIX
+
+  PUSHBUTTON    "Options", IDB_COMPRESS_OPTIONS, m, actionY, 47, actionHeight
+  LTEXT         "", IDT_COMPRESS_OPTIONS, (m + 51), (actionY + 4), 138, 9, SS_NOPREFIX
+  PUSHBUTTON    "Help", IDHELP, (xs - m - 206), actionY, 47, actionHeight
+  PUSHBUTTON    "Cancel", IDCANCEL, (xs - m - 151), actionY, 56, actionHeight
+  DEFPUSHBUTTON "Create archive", IDOK, (xs - m - 87), actionY, 87, actionHeight
+END
+#undef formLeft
+#undef formRight
+#undef fieldWidth
+#else
+IDD_COMPRESS  DIALOG  0, 0, xs, ys  MY_MODAL_DIALOG_STYLE  MY_DENSE_FONT
 CAPTION "Add to Archive"
 BEGIN
   LTEXT     "", IDT_COMPRESS_ARCHIVE_FOLDER, m + xArcFolderOffs, m, xc - xArcFolderOffs, 8
@@ -147,6 +232,7 @@ BEGIN
   PUSHBUTTON     "Help",   IDHELP,   bx1, by, bxs, bys
 END
 
+#endif
 
 #ifdef UNDER_CE
 
@@ -226,7 +312,7 @@ BEGIN
     IDS_COMPRESS_SEC "sec"
     IDS_COMPRESS_NS "ns"
 
-    IDS_MEM_OPERATION_BLOCKED  "The operation was blocked by 7-Zip."
+    IDS_MEM_OPERATION_BLOCKED  "The operation was blocked by " Z7_UI_PRODUCT_NAME "."
 END
 
 

@@ -21,10 +21,13 @@
 #include "CopyDialog.h"
 #include "ExtractCallback.h"
 #include "FormatUtils.h"
+#include "../../../Windows/Control/PawzipStyle.h"
+#include "AtmosphericGlass.h"
 #include "IFolder.h"
 #include "LangUtils.h"
 #include "MyLoadMenu.h"
 #include "RegistryUtils.h"
+#include "ToolbarGlyphs.h"
 #include "ViewSettings.h"
 
 #include "PropertyNameRes.h"
@@ -48,6 +51,10 @@ void CPanelCallbackImp::OnTab()
 
 void CPanelCallbackImp::SetFocusToPath(unsigned index)
 {
+  #ifndef UNDER_CE
+  if (IsPawzipCompactMode())
+    return;
+  #endif
   unsigned newPanelIndex = index;
   if (g_App.NumPanels == 1)
     newPanelIndex = g_App.LastFocusedPanel;
@@ -68,6 +75,17 @@ void CPanelCallbackImp::RefreshTitle(bool always) { _app->RefreshTitlePanel(_ind
 void CApp::ReloadLangItems()
 {
   LangString(IDS_N_SELECTED_ITEMS, LangString_N_SELECTED_ITEMS);
+  #ifndef UNDER_CE
+  RefreshNavigation(true);
+  if (_window)
+  {
+    const HWND search = ::GetDlgItem(_window, IDC_CRATE_SEARCH);
+    if (search)
+      ::SendMessageW(search, EM_SETCUEBANNER, FALSE, (LPARAM)PawzipSearchPrompt());
+    RECT brand = {0, 0, NPawzipStyle::TitleBarLogoWidth(), NPawzipStyle::MenuHeight() + NPawzipStyle::CommandHeight()};
+    ::InvalidateRect(_window, &brand, TRUE);
+  }
+  #endif
 }
 
 void CApp::SetListSettings()
@@ -78,6 +96,9 @@ void CApp::SetListSettings()
   ShowSystemMenu = st.ShowSystemMenu;
 
   DWORD extendedStyle = LVS_EX_HEADERDRAGDROP;
+  #ifndef UNDER_CE
+  extendedStyle |= LVS_EX_DOUBLEBUFFER;
+  #endif
   if (st.FullRow)
     extendedStyle |= LVS_EX_FULLROWSELECT;
   if (st.ShowGrid)
@@ -152,22 +173,34 @@ static void CreateToolbar(HWND parent,
       | TBSTYLE_FLAT
       | TBSTYLE_TOOLTIPS
       | TBSTYLE_WRAPABLE
+      | CCS_NOPARENTALIGN
+      #ifndef UNDER_CE
+      | TBSTYLE_LIST | CCS_NORESIZE | CCS_NODIVIDER | WS_CLIPSIBLINGS
+      #endif
       // | TBSTYLE_AUTOSIZE
       // | CCS_NORESIZE
       #ifdef UNDER_CE
       | CCS_NODIVIDER
-      | CCS_NOPARENTALIGN
       #endif
       ,0,0,0,0, parent, NULL, g_hInstance, NULL));
 
   // TB_BUTTONSTRUCTSIZE message, which is required for
   // backward compatibility.
   toolBar.ButtonStructSize();
+  #ifndef UNDER_CE
+  ::SendMessage(toolBar, TB_SETBUTTONSIZE, 0,
+      MAKELPARAM(NPawzipStyle::Scale(32), NPawzipStyle::CommandHeight()));
+  ::SendMessage(toolBar, TB_SETINDENT, NPawzipStyle::Scale(6), 0);
+  ::SendMessage(toolBar, TB_SETPADDING, 0,
+      MAKELPARAM(NPawzipStyle::Scale(18), NPawzipStyle::Scale(16)));
+  const int imageWidth = NPawzipStyle::Scale(largeButtons ? 26 : 20);
+  const int imageHeight = imageWidth;
+  #else
+  const int imageWidth = largeButtons ? 48 : 24;
+  const int imageHeight = largeButtons ? 36 : 24;
+  #endif
 
-  imageList.Create(
-      largeButtons ? 48: 24,
-      largeButtons ? 36: 24,
-      ILC_MASK | ILC_COLOR32, 0, 0);
+  imageList.Create(imageWidth, imageHeight, ILC_MASK | ILC_COLOR32, 0, 0);
   toolBar.SetImageList(0, imageList);
 }
 
@@ -178,24 +211,39 @@ struct CButtonInfo
   UINT BitmapResID;
   UINT Bitmap2ResID;
   UINT StringResID;
+  EPawzipToolbarGlyph Glyph;
 
-  UString GetText() const { return LangString(StringResID); }
+  UString GetText() const
+  {
+    #ifndef UNDER_CE
+    if (CommandID == kMenuCmdID_Toolbar_Add)
+      return UString(g_LangID.IsPrefixedBy(L"zh-") ? L"\x65B0\x5EFA\x538B\x7F29\x5305" : L"New archive");
+    if (CommandID == IDM_VIEW_IMAGE_PREVIEW)
+      return UString(g_LangID.IsPrefixedBy(L"zh-") ? L"\x9884\x89C8" : L"Preview");
+    #endif
+    return LangString(StringResID);
+  }
 };
 
 static const CButtonInfo g_StandardButtons[] =
 {
-  { IDM_COPY_TO,    IDB_COPY,   IDB_COPY2,   IDS_BUTTON_COPY },
-  { IDM_MOVE_TO,    IDB_MOVE,   IDB_MOVE2,   IDS_BUTTON_MOVE },
-  { IDM_DELETE,     IDB_DELETE, IDB_DELETE2, IDS_BUTTON_DELETE } ,
-  { IDM_PROPERTIES, IDB_INFO,   IDB_INFO2,   IDS_BUTTON_INFO }
+  { IDM_COPY_TO,    IDB_COPY,   IDB_COPY2,   IDS_BUTTON_COPY, kGlyphCopy },
+  { IDM_MOVE_TO,    IDB_MOVE,   IDB_MOVE2,   IDS_BUTTON_MOVE, kGlyphMove },
+  { IDM_DELETE,     IDB_DELETE, IDB_DELETE2, IDS_BUTTON_DELETE, kGlyphDelete } ,
+  { IDM_PROPERTIES, IDB_INFO,   IDB_INFO2,   IDS_BUTTON_INFO, kGlyphInfo }
 };
 
 static const CButtonInfo g_ArchiveButtons[] =
 {
-  { kMenuCmdID_Toolbar_Add,     IDB_ADD,     IDB_ADD2,     IDS_ADD },
-  { kMenuCmdID_Toolbar_Extract, IDB_EXTRACT, IDB_EXTRACT2, IDS_EXTRACT },
-  { kMenuCmdID_Toolbar_Test,    IDB_TEST,    IDB_TEST2,    IDS_TEST }
+  { kMenuCmdID_Toolbar_Add,     IDB_ADD,     IDB_ADD2,     IDS_ADD, kGlyphAdd },
+  { kMenuCmdID_Toolbar_Extract, IDB_EXTRACT, IDB_EXTRACT2, IDS_EXTRACT, kGlyphExtract },
+  { kMenuCmdID_Toolbar_Test,    IDB_TEST,    IDB_TEST2,    IDS_TEST, kGlyphTest }
 };
+
+#ifndef UNDER_CE
+static const CButtonInfo g_PreviewButton =
+    { IDM_VIEW_IMAGE_PREVIEW, IDB_INFO, IDB_INFO2, IDS_BUTTON_INFO, kGlyphPreview };
+#endif
 
 static bool SetButtonText(int commandID, const CButtonInfo *buttons, unsigned numButtons, UString &s)
 {
@@ -213,21 +261,42 @@ static bool SetButtonText(int commandID, const CButtonInfo *buttons, unsigned nu
 
 static void SetButtonText(int commandID, UString &s)
 {
+  #ifndef UNDER_CE
+  if (commandID == IDM_VIEW_IMAGE_PREVIEW)
+  {
+    s = g_PreviewButton.GetText();
+    return;
+  }
+  #endif
   if (SetButtonText(commandID, g_StandardButtons, Z7_ARRAY_SIZE(g_StandardButtons), s))
     return;
   SetButtonText(commandID, g_ArchiveButtons, Z7_ARRAY_SIZE(g_ArchiveButtons), s);
 }
+
+#ifndef UNDER_CE
+static bool ToolbarShowsLabel(int command, bool showText)
+{
+  return showText || command == kMenuCmdID_Toolbar_Add || command == kMenuCmdID_Toolbar_Extract;
+}
+#endif
 
 static void AddButton(
     NControl::CImageList &imageList,
     NControl::CToolBar &toolBar,
     const CButtonInfo &butInfo, bool showText, bool large)
 {
-  TBBUTTON but;
+  TBBUTTON but = {};
   but.iBitmap = 0;
   but.idCommand = butInfo.CommandID;
   but.fsState = TBSTATE_ENABLED;
   but.fsStyle = TBSTYLE_BUTTON;
+  #ifndef UNDER_CE
+  showText = ToolbarShowsLabel(butInfo.CommandID, showText);
+  if (butInfo.CommandID == IDM_VIEW_IMAGE_PREVIEW)
+    but.fsStyle = TBSTYLE_CHECK;
+  if (showText)
+    but.fsStyle |= BTNS_AUTOSIZE;
+  #endif
   but.dwData = 0;
 
   UString s = butInfo.GetText();
@@ -235,20 +304,36 @@ static void AddButton(
   if (showText)
     but.iString = (INT_PTR)(LPCWSTR)s;
 
-  but.iBitmap = imageList.GetImageCount();
-  HBITMAP b = ::LoadBitmap(g_hInstance,
-      large ?
-      MAKEINTRESOURCE(butInfo.BitmapResID):
-      MAKEINTRESOURCE(butInfo.Bitmap2ResID));
-  if (b)
+  but.iBitmap = -1;
+  #ifndef UNDER_CE
+  but.iBitmap = AddPawzipToolbarGlyph(imageList, butInfo.Glyph, NPawzipStyle::Scale(large ? 24 : 18));
+  #endif
+  if (but.iBitmap < 0)
   {
-    imageList.AddMasked(b, RGB(255, 0, 255));
-    ::DeleteObject(b);
+    const HBITMAP legacy = ::LoadBitmap(g_hInstance, large ?
+        MAKEINTRESOURCE(butInfo.BitmapResID) : MAKEINTRESOURCE(butInfo.Bitmap2ResID));
+    if (legacy)
+    {
+      but.iBitmap = imageList.AddMasked(legacy, RGB(255, 0, 255));
+      ::DeleteObject(legacy);
+    }
   }
+  if (but.iBitmap < 0)
+    but.iBitmap = I_IMAGENONE;
   #ifdef _UNICODE
   toolBar.AddButton(1, &but);
   #else
   toolBar.AddButtonW(1, &but);
+  #endif
+  #ifndef UNDER_CE
+  if (!showText)
+  {
+    TBBUTTONINFOW info = {};
+    info.cbSize = sizeof(info);
+    info.dwMask = TBIF_SIZE;
+    info.cx = (WORD)NPawzipStyle::Scale(42);
+    ::SendMessage(toolBar, TB_SETBUTTONINFOW, butInfo.CommandID, (LPARAM)&info);
+  }
   #endif
 }
 
@@ -256,11 +341,21 @@ void CApp::ReloadToolbars()
 {
   _buttonsImageList.Destroy();
   _toolBar.Destroy();
+  #ifndef UNDER_CE
+  if (_toolbarFont)
+    ::DeleteObject(_toolbarFont);
+  _toolbarFont = NULL;
+  #endif
 
 
   if (ShowArchiveToolbar || ShowStandardToolbar)
   {
     CreateToolbar(_window, _buttonsImageList, _toolBar, LargeButtons);
+    #ifndef UNDER_CE
+    _toolbarFont = NPawzipStyle::CreateUiFont(13);
+    if (_toolbarFont)
+      ::SendMessage(_toolBar, WM_SETFONT, (WPARAM)_toolbarFont, FALSE);
+    #endif
     unsigned i;
     if (ShowArchiveToolbar)
       for (i = 0; i < Z7_ARRAY_SIZE(g_ArchiveButtons); i++)
@@ -269,6 +364,10 @@ void CApp::ReloadToolbars()
       for (i = 0; i < Z7_ARRAY_SIZE(g_StandardButtons); i++)
         AddButton(_buttonsImageList, _toolBar, g_StandardButtons[i], ShowButtonsLables, LargeButtons);
 
+    #ifndef UNDER_CE
+    AddButton(_buttonsImageList, _toolBar, g_PreviewButton, ShowButtonsLables, LargeButtons);
+    ::SendMessage(_toolBar, TB_CHECKBUTTON, IDM_VIEW_IMAGE_PREVIEW, MAKELPARAM(_imagePreviewOpen, 0));
+    #endif
     _toolBar.AutoSize();
   }
 }
@@ -283,6 +382,9 @@ void CApp::SaveToolbarChanges()
 
 HRESULT CApp::Create(HWND hwnd, const UString &mainPath, const UString &arcFormat, int xSizes[2], bool needOpenArc, COpenResult &openRes)
 {
+  #ifndef UNDER_CE
+  _navigationOpen = ReadNavigationSidebar();
+  #endif
   _window.Attach(hwnd);
 
   #ifdef UNDER_CE
@@ -381,6 +483,9 @@ HRESULT CApp::SwitchOnOffOnePanel()
 
 void CApp::Save()
 {
+  #ifndef UNDER_CE
+  SaveNavigationSidebar(_navigationOpen);
+  #endif
   AppState.Save();
   CListMode listMode;
   
@@ -394,7 +499,11 @@ void CApp::Save()
       path = panel._parentFolders[0].ParentFolderPath;
       // GetFolderPath(panel._parentFolders[0].ParentFolder);
     SavePanelPath(i, path);
+    #ifndef UNDER_CE
+    listMode.Panels[i] = panel.GetWorkspaceListViewMode();
+    #else
     listMode.Panels[i] = panel.GetListViewMode();
+    #endif
     SaveFlatView(i, panel._flatModeForArc);
   }
   
@@ -404,6 +513,16 @@ void CApp::Save()
 
 void CApp::ReleaseApp()
 {
+  #ifndef UNDER_CE
+  ReleaseNavigation();
+  CloseImagePreview();
+  if (_toolbarFont)
+  {
+    _toolBar.Destroy();
+    ::DeleteObject(_toolbarFont);
+    _toolbarFont = NULL;
+  }
+  #endif
   // 24.09: ReleasePanel() will stop panel timer processing.
   // but we want to stop timer processing for all panels
   // before ReleasePanel() calling.
@@ -609,6 +728,9 @@ void CApp::OnCopy(bool move, bool copyToSame, unsigned srcPanelIndex)
     }
   }
   
+  #ifndef UNDER_CE
+  bool smartExtract = false;
+  #endif
   UStringVector copyFolders;
   ReadCopyHistory(copyFolders);
   
@@ -622,11 +744,17 @@ void CApp::OnCopy(bool move, bool copyToSame, unsigned srcPanelIndex)
     LangString(move ? IDS_MOVE : IDS_COPY, copyDialog.Title);
     LangString(move ? IDS_MOVE_TO : IDS_COPY_TO, copyDialog.Static);
     copyDialog.Info = srcPanel.GetItemsInfoString(indices);
+    #ifndef UNDER_CE
+    copyDialog.ArchiveExtraction = !move && !copyToSame && srcPanel.CanExtractCompact() && srcPanel.IsArcFolder();
+    #endif
 
     if (copyDialog.Create(srcPanel.GetParent()) != IDOK)
       return;
 
     destPath = copyDialog.Value;
+    #ifndef UNDER_CE
+    smartExtract = copyDialog.SmartExtract;
+    #endif
   }
 
   {
@@ -656,6 +784,18 @@ void CApp::OnCopy(bool move, bool copyToSame, unsigned srcPanelIndex)
         srcPanel.MessageBox_Error_UnsupportOperation();
         return;
       }
+    #endif
+
+    #ifndef UNDER_CE
+    if (smartExtract)
+    {
+      const HRESULT result = srcPanel.PrepareSmartExtractFolder(destPath, indices.Size());
+      if (result != S_OK)
+      {
+        srcPanel.MessageBox_Error_2Lines_Message_HRESULT(destPath, result);
+        return;
+      }
+    }
     #endif
 
     bool possibleToUseDestPanel = false;
@@ -933,8 +1073,123 @@ int CApp::GetFocusedPanelIndex() const
 static UString g_ToolTipBuffer;
 static CSysString g_ToolTipBufferSys;
 
-void CApp::OnNotify(int /* ctrlID */, LPNMHDR pnmh)
+#ifndef UNDER_CE
+static void DrawMaterialToolbarButton(HWND toolbar, HDC dc, const TBBUTTON &button,
+    const RECT &bounds, bool hot, bool showText, HIMAGELIST images)
 {
+  using namespace NPawzipStyle;
+  const int command = button.idCommand;
+  showText = ToolbarShowsLabel(command, showText);
+  const int saved = ::SaveDC(dc);
+  if (!saved)
+    return;
+  RECT cell = bounds;
+  ::InflateRect(&cell, -Scale(2), 0);
+  const int height = ActionHeight();
+  if (cell.bottom - cell.top > height)
+  {
+    cell.top += (cell.bottom - cell.top - height) / 2;
+    cell.bottom = cell.top + height;
+  }
+  const bool enabled = (button.fsState & TBSTATE_ENABLED) != 0;
+  const bool pressed = (button.fsState & TBSTATE_PRESSED) != 0;
+  const bool checked = (button.fsState & TBSTATE_CHECKED) != 0;
+  const bool primary = command == kMenuCmdID_Toolbar_Add;
+  if (primary)
+    Button(dc, cell, primary, pressed, hot, enabled);
+  else if (hot || pressed || checked)
+    DrawAtmosphere(toolbar, dc, cell, kAtmosphereElevated, Scale(16));
+
+  int imageWidth = 0, imageHeight = 0;
+  if (images && button.iBitmap >= 0)
+    ImageList_GetIconSize(images, &imageWidth, &imageHeight);
+  UString name;
+  int labelWidth = 0;
+  const int gap = showText && imageWidth ? Scale(5) : 0;
+  const UINT labelFormat = DT_SINGLELINE | DT_NOPREFIX;
+  if (showText)
+  {
+    SetButtonText(command, name);
+    const HFONT font = (HFONT)::SendMessage(toolbar, WM_GETFONT, 0, 0);
+    if (font)
+      ::SelectObject(dc, font);
+    RECT measured = {};
+    ::DrawTextW(dc, name, -1, &measured, labelFormat | DT_CALCRECT);
+    const int available = cell.right - cell.left - 2 * Scale(4) - imageWidth - gap;
+    labelWidth = MyMin((int)measured.right, MyMax(available, 0));
+  }
+  const int groupWidth = imageWidth + (labelWidth ? gap + labelWidth : 0);
+  const int x = (cell.left + cell.right - groupWidth) / 2;
+  if (imageWidth)
+  {
+    const int y = (cell.top + cell.bottom - imageHeight) / 2;
+    ImageList_Draw(images, button.iBitmap, dc, x, y, enabled ? ILD_TRANSPARENT : ILD_BLEND50);
+  }
+  if (labelWidth)
+  {
+    ::SetBkMode(dc, TRANSPARENT);
+    ::SetTextColor(dc, !enabled ? MutedInk() : primary ? OnAccent() : Ink());
+    const int labelLeft = x + imageWidth + gap;
+    RECT label = { labelLeft, cell.top, labelLeft + labelWidth, cell.bottom };
+    ::DrawTextW(dc, name, -1, &label, labelFormat | DT_VCENTER | DT_END_ELLIPSIS);
+  }
+  if (hot && ::GetFocus() == toolbar
+      && !(::SendMessage(toolbar, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS))
+  {
+    RECT focus = cell;
+    ::InflateRect(&focus, -2, -2);
+    FocusRing(dc, focus, Scale(14));
+  }
+  ::RestoreDC(dc, saved);
+}
+
+static LRESULT DrawMaterialToolbar(const NMTBCUSTOMDRAW &draw, bool showText)
+{
+  if (draw.nmcd.dwDrawStage != CDDS_PREPAINT)
+    return CDRF_DODEFAULT;
+  using namespace NPawzipStyle;
+  const HWND toolbar = draw.nmcd.hdr.hwndFrom;
+  const HDC dc = draw.nmcd.hdc;
+  RECT area;
+  ::GetClientRect(toolbar, &area);
+  DrawAtmosphere(toolbar, dc, area, kAtmosphereCanvas);
+  const RECT edge = {area.left, area.bottom - 1, area.right, area.bottom};
+  Fill(dc, edge, Line());
+
+  const HIMAGELIST images = (HIMAGELIST)::SendMessage(toolbar, TB_GETIMAGELIST, 0, 0);
+  const int hot = (int)::SendMessage(toolbar, TB_GETHOTITEM, 0, 0);
+  const int count = (int)::SendMessage(toolbar, TB_BUTTONCOUNT, 0, 0);
+  RECT first, last;
+  if (count > 0 && ::SendMessage(toolbar, TB_GETITEMRECT, 0, (LPARAM)&first)
+      && ::SendMessage(toolbar, TB_GETITEMRECT, count - 1, (LPARAM)&last) && first.top == last.top)
+  {
+    const int center = (first.top + first.bottom) / 2;
+    const int inset = ActionHeight() / 2 + Scale(4);
+    const RECT rail = {first.left - Scale(3), center - inset, last.right + Scale(3), center + inset};
+    DrawAtmosphere(toolbar, dc, rail, kAtmosphereGlass, Scale(24), true);
+  }
+  for (int index = 0; index < count; ++index)
+  {
+    TBBUTTON button = {};
+    RECT bounds;
+    if (::SendMessage(toolbar, TB_GETBUTTON, index, (LPARAM)&button) &&
+        (button.fsState & TBSTATE_HIDDEN) == 0 && !(button.fsStyle & BTNS_SEP) &&
+        ::SendMessage(toolbar, TB_GETITEMRECT, index, (LPARAM)&bounds))
+      DrawMaterialToolbarButton(toolbar, dc, button, bounds, index == hot, showText, images);
+  }
+  return CDRF_SKIPDEFAULT;
+}
+#endif
+
+LRESULT CApp::OnNotify(int /* ctrlID */, LPNMHDR pnmh)
+{
+  #ifndef UNDER_CE
+  if (pnmh->code == (UINT)TBN_HOTITEMCHANGE && pnmh->hwndFrom == _toolBar)
+    ::InvalidateRect(_toolBar, NULL, FALSE);
+  if (pnmh->code == (UINT)NM_CUSTOMDRAW && pnmh->hwndFrom == _toolBar
+      && !NPawzipStyle::IsHighContrast())
+    return DrawMaterialToolbar(*(NMTBCUSTOMDRAW *)pnmh, ShowButtonsLables);
+  #endif
   {
     if (pnmh->code == TTN_GETDISPINFO)
     {
@@ -944,7 +1199,7 @@ void CApp::OnNotify(int /* ctrlID */, LPNMHDR pnmh)
       SetButtonText((int)info->hdr.idFrom, g_ToolTipBuffer);
       g_ToolTipBufferSys = GetSystemString(g_ToolTipBuffer);
       info->lpszText = g_ToolTipBufferSys.Ptr_non_const();
-      return;
+      return 0;
     }
     #ifndef _UNICODE
     if (pnmh->code == TTN_GETDISPINFOW)
@@ -954,21 +1209,60 @@ void CApp::OnNotify(int /* ctrlID */, LPNMHDR pnmh)
       g_ToolTipBuffer.Empty();
       SetButtonText((int)info->hdr.idFrom, g_ToolTipBuffer);
       info->lpszText = g_ToolTipBuffer.Ptr_non_const();
-      return;
+      return 0;
     }
     #endif
   }
+  return 0;
 }
 
 void CApp::RefreshTitle(bool always)
 {
-  UString path = GetFocusedPanel()._currentFolderPrefix;
-  if (path.IsEmpty())
-    path = "7-Zip"; // LangString(IDS_APP_TITLE);
+  #ifndef UNDER_CE
+  RefreshNavigation();
+  if (_window && !IsPawzipCompactMode())
+    ::SendMessage(_window, WM_PAWZIP_PATH_CHANGED, 0, 0);
+  #endif
+  UString path = L"Originium";
+  const UString &folderPath = GetFocusedPanel()._currentFolderPrefix;
+  #ifndef UNDER_CE
+  if (IsPawzipFileBoxMode())
+  {
+    UpdateCompactActions();
+    path = g_LangID.IsPrefixedBy(L"zh-") ? L"文件盒" : L"File Box";
+  }
+  else if (IsPawzipCompactMode())
+  {
+    UpdateCompactActions();
+    const CPanel &panel = GetFocusedPanel();
+    UString name = panel._parentFolders.IsEmpty() ? folderPath : panel._parentFolders.Back().RelPath;
+    if (name.IsEmpty() && !panel._parentFolders.IsEmpty())
+      name = panel._parentFolders.Back().VirtualPath;
+    while (!name.IsEmpty() && IS_PATH_SEPAR(name.Back()))
+      name.DeleteBack();
+    if (!name.IsEmpty())
+      path = name.Ptr((unsigned)(name.ReverseFind_PathSepar() + 1));
+  }
+  else
+  #endif
+  if (!folderPath.IsEmpty())
+  {
+    path += L" - ";
+    path += folderPath;
+  }
   if (!always && path == PrevTitle)
     return;
   PrevTitle = path;
   NWindows::MySetWindowText(_window, path);
+  #ifndef UNDER_CE
+  if (IsPawzipCompactMode())
+  {
+    RECT title;
+    ::GetClientRect(_window, &title);
+    title.bottom = NPawzipStyle::MenuHeight();
+    ::InvalidateRect(_window, &title, TRUE);
+  }
+  #endif
 }
 
 void CApp::RefreshTitlePanel(unsigned panelIndex, bool always)

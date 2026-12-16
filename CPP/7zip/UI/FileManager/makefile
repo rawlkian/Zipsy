@@ -1,4 +1,8 @@
+!IFDEF UNDER_CE
 PROG = 7zFM.exe
+!ELSE
+PROG = Originium.exe
+!ENDIF
 CFLAGS = $(CFLAGS) \
   -DZ7_EXTERNAL_CODECS \
 
@@ -47,6 +51,7 @@ WIN_OBJS = $(WIN_OBJS) \
 WIN_CTRL_OBJS = \
   $O\ComboBox.obj \
   $O\Dialog.obj \
+  $O\PawzipScrollbars.obj \
   $O\ListView.obj \
   $O\PropertyPage.obj \
   $O\Window2.obj \

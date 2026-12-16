@@ -13,6 +13,8 @@ class CSettingsPage: public NWindows::NControl::CPropertyPage
   bool _largePages_wasChanged;
   bool _memx_wasChanged;
   bool _initMode;
+  bool _openActionChanged;
+  bool _creationViewChanged;
   /*
   bool _wasChanged_MemLimit;
   NWindows::NControl::CComboBox _memCombo;

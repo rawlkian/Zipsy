@@ -1,6 +1,7 @@
 // ZipRegistry.cpp
 
 #include "StdAfx.h"
+#include "ProductName.h"
 
 #include "../../../../C/CpuArch.h"
 
@@ -11,7 +12,7 @@
 #include "../../../Windows/Registry.h"
 #include "../../../Windows/Synchronization.h"
 
-// #include "../Explorer/ContextMenuFlags.h"
+#include "../Explorer/ContextMenuFlags.h"
 #include "ZipRegistry.h"
 
 using namespace NWindows;
@@ -20,7 +21,7 @@ using namespace NRegistry;
 static NSynchronization::CCriticalSection g_CS;
 #define CS_LOCK NSynchronization::CCriticalSectionLock lock(g_CS);
 
-static LPCTSTR const kCuPrefix = TEXT("Software") TEXT(STRING_PATH_SEPARATOR) TEXT("7-Zip") TEXT(STRING_PATH_SEPARATOR);
+static LPCTSTR const kCuPrefix = TEXT("Software") TEXT(STRING_PATH_SEPARATOR) TEXT(Z7_UI_PRODUCT_NAME) TEXT(STRING_PATH_SEPARATOR);
 
 static CSysString GetKeyPath(LPCTSTR path) { return kCuPrefix + (CSysString)path; }
 
@@ -201,6 +202,23 @@ namespace NCompression
 {
 
 static LPCTSTR const kKeyName = TEXT("Compression");
+static LPCTSTR const kDetailedCreationView = TEXT("DetailedCreationView");
+
+bool ReadDetailedCreationView()
+{
+  CKey key;
+  bool detailed = false;
+  if (OpenMainKey(key, kKeyName) == ERROR_SUCCESS)
+    key.GetValue_bool_IfOk(kDetailedCreationView, detailed);
+  return detailed;
+}
+
+bool SaveDetailedCreationView(bool detailed)
+{
+  CKey key;
+  return CreateMainKey(key, kKeyName) == ERROR_SUCCESS
+      && key.SetValue(kDetailedCreationView, detailed) == ERROR_SUCCESS;
+}
 
 static LPCTSTR const kArcHistory = TEXT("ArcHistory");
 static LPCWSTR const kArchiver = L"Archiver";
@@ -596,4 +614,6 @@ void CContextMenuInfo::Load()
   Key_Get_UInt32(key, kWriteZoneId, WriteZone);
 
   Flags_Def = (key.GetValue_UInt32_IfOk(kContextMenu, Flags) == ERROR_SUCCESS);
+  if ((Flags & NContextMenuFlags::kHasExtractSmartPreference) == 0)
+    Flags |= NContextMenuFlags::kExtractSmart;
 }

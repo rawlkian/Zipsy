@@ -31,6 +31,17 @@ bool CCopyDialog::OnInit()
     _path.AddString(Strings[i]);
   _path.SetText(Value);
   SetItemText(IDT_COPY_INFO, Info);
+  const bool chinese = g_LangID.IsPrefixedBy(L"zh-");
+  if (chinese)
+    SetItemText(IDX_COPY_SMART_EXTRACT, L"智能解压");
+  ShowItem_Bool(IDX_COPY_SMART_EXTRACT, ArchiveExtraction);
+  if (!ArchiveExtraction)
+  {
+    RECT info, toggle;
+    GetClientRectOfItem(IDT_COPY_INFO, info);
+    GetClientRectOfItem(IDX_COPY_SMART_EXTRACT, toggle);
+    MoveItem(IDT_COPY_INFO, info.left, toggle.top, RECT_SIZE_X(info), info.bottom - toggle.top);
+  }
   NormalizeSize(true);
   return CModalDialog::OnInit();
 }
@@ -99,5 +110,6 @@ void CCopyDialog::OnButtonSetPath()
 void CCopyDialog::OnOK()
 {
   _path.GetText(Value);
+  SmartExtract = ArchiveExtraction && IsButtonCheckedBool(IDX_COPY_SMART_EXTRACT);
   CModalDialog::OnOK();
 }

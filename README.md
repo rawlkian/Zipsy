@@ -1,2 +1,3 @@
-# 7-Zip on GitHub
-7-Zip website: [7-zip.org](https://7-zip.org)
+# Originium
+
+Originium is a Windows archive manager based on [7-Zip](https://7-zip.org).

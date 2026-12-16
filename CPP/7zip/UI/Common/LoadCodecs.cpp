@@ -32,6 +32,7 @@ EXPORT_CODECS
 
 
 #include "StdAfx.h"
+#include "ProductName.h"
 
 #include "../../../Common/MyCom.h"
 #include "../../../Common/StringToInt.h"
@@ -79,7 +80,7 @@ static CFSTR const kMainDll =
 
 #ifdef _WIN32
 
-static LPCTSTR const kRegistryPath = TEXT("Software") TEXT(STRING_PATH_SEPARATOR) TEXT("7-zip");
+static LPCTSTR const kRegistryPath = TEXT("Software") TEXT(STRING_PATH_SEPARATOR) TEXT(Z7_UI_PRODUCT_NAME);
 static LPCWSTR const kProgramPathValue = L"Path";
 static LPCWSTR const kProgramPath2Value = L"Path"
   #ifdef _WIN64

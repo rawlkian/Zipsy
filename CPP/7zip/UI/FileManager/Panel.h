@@ -13,6 +13,10 @@
 
 #include "../../../../C/Alloc.h"
 
+#ifndef UNDER_CE
+#include <memory>
+#include <map>
+#endif
 #include "../../../Common/Defs.h"
 #include "../../../Common/MyCom.h"
 
@@ -26,6 +30,7 @@
 
 #include "../../../Windows/Control/ComboBox.h"
 #include "../../../Windows/Control/Edit.h"
+#include "../../../Windows/Control/ImageList.h"
 #include "../../../Windows/Control/ListView.h"
 #include "../../../Windows/Control/ReBar.h"
 #include "../../../Windows/Control/Static.h"
@@ -221,6 +226,9 @@ public:
   // CMyListView() {}
   // ~CMyListView() Z7_DESTRUCTOR_override {} // change it
   CPanel *_panel;
+  #ifndef UNDER_CE
+  bool GetReportTrailingArea(RECT &area) const;
+  #endif
   LRESULT OnMessage(UINT message, WPARAM wParam, LPARAM lParam) Z7_override;
 };
 
@@ -263,6 +271,23 @@ struct CSelectedState
 #else
 #define MY_NMLISTVIEW_NMITEMACTIVATE NMITEMACTIVATE
 #endif
+
+#ifndef UNDER_CE
+const PROPID kWorkspaceCompressionRatio = kpidUserDefined - 1;
+
+enum EWorkspaceTypeFilter
+{
+  kWorkspaceFilterAll, kWorkspaceFilterImages, kWorkspaceFilterDocuments,
+  kWorkspaceFilterMedia, kWorkspaceFilterPrograms, kWorkspaceFilterCount
+};
+#endif
+
+enum ECompactExtractMode
+{
+  kCompactExtractSmart,
+  kCompactExtractHere,
+  kCompactExtractChoose
+};
 
 struct CCopyToOptions
 {
@@ -316,6 +341,35 @@ struct COpenResult
 
 
 
+#ifndef UNDER_CE
+struct CArchiveUndo
+{
+  UString Path;
+  NWindows::NFile::NDir::CTempFile Snapshot;
+  BY_HANDLE_FILE_INFORMATION Version;
+};
+
+struct CArchiveEditSession
+{
+  NWindows::NFile::NDir::CTempDir Directory;
+  UString Original;
+  UString Working;
+  BY_HANDLE_FILE_INFORMATION OriginalVersion;
+  BY_HANDLE_FILE_INFORMATION WorkingVersion;
+};
+
+class CArchiveUndoCapture
+{
+  CPanel &_panel;
+  std::unique_ptr<CArchiveUndo> _backup;
+  BY_HANDLE_FILE_INFORMATION _before;
+
+public:
+  explicit CArchiveUndoCapture(CPanel &panel, bool enabled = true);
+  void Commit(HRESULT result);
+};
+#endif
+
 class CPanel Z7_final: public NWindows::NControl::CWindow2
 {
   bool _thereAre_ListView_Items;
@@ -332,6 +386,12 @@ public:
   bool _showDots;
   bool _showRealFileIcons;
   bool _flatMode;
+#ifndef UNDER_CE
+  UInt32 _imagePreviewRevision;
+  HFONT _workspaceFont;
+  HFONT _columnFont;
+  bool _workspaceHighContrast;
+#endif
   bool _flatModeForArc;
   bool _flatModeForDisk;
   bool _selectionIsDefined;
@@ -430,6 +490,9 @@ public:
 
   NWindows::NControl::CReBar _headerReBar;
   NWindows::NControl::CToolBar _headerToolBar;
+  #ifndef UNDER_CE
+  NWindows::NControl::CImageList _headerToolbarImages;
+  #endif
   NWindows::NControl::
     #ifdef UNDER_CE
     CComboBox
@@ -444,9 +507,21 @@ public:
   // NWindows::NControl::CStatusBar _statusBar2;
 
   CBoolVector _selectedStatusVector;
+  #ifndef UNDER_CE
+  CBoolVector _workspaceFilteredOut;
+  EWorkspaceTypeFilter _workspaceTypeFilter = kWorkspaceFilterAll;
+  #endif
   CSelectedState _selectedState;
 
   UString _currentFolderPrefix;
+  #ifndef UNDER_CE
+  std::unique_ptr<CArchiveUndo> ArchiveUndo;
+  void UndoArchiveEdit();
+  std::unique_ptr<CArchiveEditSession> ArchiveEdit;
+  void StartArchiveEdit();
+  bool FinishArchiveEdit(bool save);
+  bool ArchiveEditChanged() const;
+  #endif
   
   CObjectVector<CFolderLink> _parentFolders;
   NWindows::NDLL::CLibrary _library;
@@ -557,6 +632,11 @@ public:
   UString GetItemFullPath(unsigned itemIndex) const;
   UInt64 GetItem_UInt64Prop(unsigned itemIndex, PROPID propID) const;
   UInt64 GetItemSize(unsigned itemIndex) const;
+  #ifndef UNDER_CE
+  bool GetItemCompressionRatio(unsigned itemIndex, double &ratio) const;
+  EWorkspaceTypeFilter GetWorkspaceTypeFilter() const { return _workspaceTypeFilter; }
+  void SetWorkspaceTypeFilter(EWorkspaceTypeFilter type);
+  #endif
 
   ////////////////////////
   // PanelFolderChange.cpp
@@ -573,8 +653,8 @@ public:
   void LoadFullPathAndShow();
   void FoldersHistory();
   void OpenParentFolder();
-  void CloseOneLevel();
-  void CloseOpenFolders();
+  void CloseOneLevel(bool updateNested = true);
+  void CloseOpenFolders(bool updateNested = true);
   void OpenRootFolder();
 
   UString GetParentDirPrefix() const;
@@ -608,6 +688,12 @@ public:
       _showDots(false),
       _showRealFileIcons(false),
       _flatMode(false),
+      #ifndef UNDER_CE
+      _imagePreviewRevision(0),
+      _workspaceFont(NULL),
+      _columnFont(NULL),
+      _workspaceHighContrast(false),
+      #endif
       _flatModeForArc(false),
       _flatModeForDisk(false),
       _selectionIsDefined(false),
@@ -900,6 +986,39 @@ public:
   void ChangeComment();
 
   void SetListViewMode(UInt32 index);
+  #ifndef UNDER_CE
+  bool _compactLayout = false;
+  bool _workspaceAddressInFrame = false;
+  bool _workspaceColumnsFit = false;
+  HIMAGELIST _workspaceRowSpacing = NULL;
+  bool UsesWorkspaceArchiveRows() const;
+  void LayoutWorkspaceArchiveRows();
+  void DrawWorkspaceArchiveRow(NMLVCUSTOMDRAW &draw, unsigned index, bool selected);
+  void SetWorkspaceAddressInFrame(bool enabled);
+  bool _compactColumnsFit = false;
+  UInt32 _workspaceListViewMode = 3;
+  UInt32 _compactListViewMode = 3;
+  HIMAGELIST _compactThumbnailSlots = NULL;
+  CRecordVector<int> _compactSystemIconIndices;
+  std::map<int, int> _compactFallbackIcons;
+  HFONT _compactZoomFont = NULL;
+  int _compactZoom = 100;
+  int _compactWheelDelta = 0;
+  void SetCompactLayout(bool compact);
+  void FitQuickViewColumns();
+  void ChangeCompactZoom(int step);
+  void ZoomCompactWithWheel(int delta);
+  void ApplyCompactZoom();
+  int GetCompactFallbackIcon(int systemIcon);
+  void RestoreCompactFallbackIcon(UInt32 index);
+  int SetCompactThumbnailIcon(UInt32 index, HICON image, int reusableSlot);
+  bool IsCompactThumbnailView() const { return _compactLayout && _listViewMode == 0; }
+  UInt32 GetWorkspaceListViewMode() const { return _compactLayout ? _workspaceListViewMode : _listViewMode; }
+  #endif
+#ifndef UNDER_CE
+  bool GetImagePreviewRequest(const struct CImagePreviewRequest &previous,
+      CImagePreviewRequest &request, int hoverRow = -1, bool quick = false) const;
+#endif
   UInt32 GetListViewMode() const { return _listViewMode; }
   PROPID GetSortID() const { return _sortID; }
 
@@ -922,6 +1041,11 @@ public:
   int FindDir_InOperatedList(const CRecordVector<UInt32> &indices) const;
   void GetFilePaths(const CRecordVector<UInt32> &indices, UStringVector &paths) const;
   void ExtractArchives();
+  #ifndef UNDER_CE
+  bool CanExtractCompact() const { return !_parentFolders.IsEmpty() && _folderOperations != NULL; }
+  HRESULT ExtractCompact(ECompactExtractMode mode, UInt32 itemIndex = kParentIndex_UInt32);
+  HRESULT PrepareSmartExtractFolder(UString &target, unsigned itemCount) const;
+  #endif
   void TestArchives();
 
   void Get_ZoneId_Stream_from_ParentFolders(CByteBuffer &buf);
@@ -930,7 +1054,7 @@ public:
       const CRecordVector<UInt32> &indices,
       UStringVector *messages,
       bool &usePassword, UString &password,
-      const UStringVector *filePaths = NULL);
+      const UStringVector *filePaths = NULL, IFolderOperations *sourceOperations = NULL);
 
   HRESULT CopyTo(CCopyToOptions &options,
       const CRecordVector<UInt32> &indices,

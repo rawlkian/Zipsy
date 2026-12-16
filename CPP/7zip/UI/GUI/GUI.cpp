@@ -1,6 +1,8 @@
 // GUI.cpp
 
 #include "StdAfx.h"
+#include "../Common/ProductName.h"
+#include "../../../Windows/Control/PawzipCaption.h"
 
 #ifdef _WIN32
 #include "../../../../C/DllSecur.h"
@@ -99,7 +101,7 @@ DECLARE_AND_SET_CLIENT_VERSION_VAR
 static void ErrorMessage(LPCWSTR message)
 {
   if (!g_DisableUserQuestions)
-    MessageBoxW(NULL, message, L"7-Zip", MB_ICONERROR | MB_OK);
+    MessageBoxW(NULL, message, Z7_UI_PRODUCT_NAME_W, MB_ICONERROR | MB_OK);
 }
 
 static void ErrorMessage(const char *s)
@@ -112,7 +114,7 @@ static void ErrorLangMessage(UINT resourceID)
   ErrorMessage(LangString(resourceID));
 }
 
-static const char * const kNoFormats = "7-Zip cannot find the code that works with archives.";
+static const char * const kNoFormats = Z7_UI_PRODUCT_NAME " cannot find the code that works with archives.";
 
 static int ShowMemErrorMessage()
 {
@@ -145,7 +147,7 @@ static int Main2()
   #endif
   if (commandStrings.Size() == 0)
   {
-    MessageBoxW(NULL, L"Specify command", L"7-Zip", 0);
+    MessageBoxW(NULL, L"Specify command", Z7_UI_PRODUCT_NAME_W, 0);
     return 0;
   }
 
@@ -180,7 +182,7 @@ static int Main2()
     if (!s.IsEmpty())
     {
       if (!g_DisableUserQuestions)
-        MessageBoxW(NULL, s, L"7-Zip", MB_ICONERROR);
+        MessageBoxW(NULL, s, Z7_UI_PRODUCT_NAME_W, MB_ICONERROR);
     }
   }
   #endif
@@ -195,7 +197,7 @@ static int Main2()
     #ifdef Z7_EXTERNAL_CODECS
     if (!codecs->MainDll_ErrorPath.IsEmpty())
     {
-      UString s ("7-Zip cannot load module: ");
+      UString s (Z7_UI_PRODUCT_NAME " cannot load module: ");
       s += fs2us(codecs->MainDll_ErrorPath);
       throw s;
     }
@@ -422,6 +424,9 @@ int APIENTRY WinMain(HINSTANCE  hInstance, HINSTANCE /* hPrevInstance */,
   /* lpCmdLine */, int /* nCmdShow */)
 {
   g_hInstance = hInstance;
+  #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+  const NPawzipStyle::CDialogCaptionScope captionScope;
+  #endif
   
   #ifdef _WIN32
   NT_CHECK

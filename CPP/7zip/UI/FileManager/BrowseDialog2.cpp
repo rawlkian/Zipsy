@@ -1,6 +1,7 @@
 // BrowseDialog2.cpp
  
 #include "StdAfx.h"
+#include "../Common/ProductName.h"
 
 #ifdef UNDER_CE
 #include <commdlg.h>
@@ -60,7 +61,7 @@ static const int kParentIndex = -1;
 
 
 static const wchar_t * const k_Message_Link_operation_was_Blocked =
-    L"link openning was blocked by 7-Zip";
+    L"Opening the link was blocked by " Z7_UI_PRODUCT_NAME_W;
 
 extern UString HResultToMessage(HRESULT errorCode);
 
@@ -346,7 +347,7 @@ bool CBrowseDialog2::OnInit()
       // f.Description += ")";
     }
     */
-    _filterCombo.AddString(L"7-Zip temp files (7z*)");
+    _filterCombo.AddString(Z7_UI_PRODUCT_NAME_W L" temp files (7z*)");
     _filterCombo.SetCurSel(0);
     EnableItem(IDC_BROWSE2_FILTER, false);
 #if 0
@@ -1219,7 +1220,7 @@ bool CBrowseDialog2::OnContextMenu(HANDLE windowHandle, int xPos, int yPos)
         s = LangString(IDM_OPEN_OUTSIDE);
         if (s.IsEmpty())
           s = "Open Outside";
-        s += " : 7-Zip";
+        s += " : " Z7_UI_PRODUCT_NAME;
       }
       else if (cmd == k_CmdId_Props)
       {
@@ -1288,7 +1289,7 @@ bool CBrowseDialog2::OnContextMenu(HANDLE windowHandle, int xPos, int yPos)
     if (menuResult == k_CmdId_Open_7zip)
     {
       UString imageName = fs2us(NWindows::NDLL::GetModuleDirPrefix());
-      imageName += "7zFM.exe";
+      imageName += Z7_FM_EXE;
       WRes wres;
       {
         CProcess process;

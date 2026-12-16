@@ -1,8 +1,16 @@
+#ifdef PAWZIP_GUI
+#define MY_PRODUCT_NAME "Originium"
+#endif
+#include "../Common/ProductName.h"
 #include "../../MyVersionInfo.rc"
 #include "../../GuiCommon.rc"
 #include "resource.h"
 
+#ifdef PAWZIP_GUI
+MY_VERSION_INFO_APP("Originium File Manager", Z7_FM_STEM)
+#else
 MY_VERSION_INFO_APP("7-Zip File Manager", "7zFM")
+#endif
 
 IDR_ACCELERATOR1 ACCELERATORS
 BEGIN
@@ -39,6 +47,10 @@ BEGIN
     MENUITEM "Open Inside *",               IDM_OPEN_INSIDE_ONE
     MENUITEM "Open Inside #",               IDM_OPEN_INSIDE_PARSER
     MENUITEM "Open O&utside\tShift+Enter",  IDM_OPEN_OUTSIDE
+#ifndef UNDER_CE
+    MENUITEM "Direct Actions...\tCtrl+Shift+D",           IDM_DIRECT_ACTION
+    MENUITEM "Copy to File Box",            IDM_SEND_TO_FILE_BOX
+#endif
     MENUITEM "&View\tF3",                   IDM_FILE_VIEW
     MENUITEM "&Edit\tF4",                   IDM_FILE_EDIT
     MY_MENUITEM_SEPARATOR
@@ -51,7 +63,7 @@ BEGIN
     MENUITEM "Com&bine files...",           IDM_COMBINE
     MY_MENUITEM_SEPARATOR
     MENUITEM "P&roperties\tAlt+Enter",      IDM_PROPERTIES
-    MENUITEM "Comme&nt...\tCtrl+Z",         IDM_COMMENT
+    MENUITEM "Comme&nt...",         IDM_COMMENT
     // MENUITEM "Calculate checksum",          IDM_CRC
     POPUP "CRC" MY_MENUITEM_ID(0)
     BEGIN
@@ -70,7 +82,7 @@ BEGIN
     MENUITEM "Di&ff",                       IDM_DIFF
     MY_MENUITEM_SEPARATOR
     MENUITEM "Create Folder\tF7",           IDM_CREATE_FOLDER
-    MENUITEM "Create File\tCtrl+N",         IDM_CREATE_FILE
+    MENUITEM "Create File\tShift+F4",         IDM_CREATE_FILE
     MY_MENUITEM_SEPARATOR
     MENUITEM "&Link...",                    IDM_LINK
     MENUITEM "&Alternate streams",          IDM_ALT_STREAMS
@@ -83,6 +95,14 @@ BEGIN
     // MENUITEM "&Copy\tCtrl+C",               IDM_EDIT_COPY, GRAYED
     // MENUITEM "&Paste\tCtrl+V",              IDM_EDIT_PASTE, GRAYED
     // MY_MENUITEM_SEPARATOR
+#ifndef UNDER_CE
+    MENUITEM "Edit a Working Copy",         IDM_START_ARCHIVE_EDIT
+    MENUITEM "Save Archive Edits\tCtrl+S",  IDM_SAVE_ARCHIVE_EDIT
+    MENUITEM "Discard Archive Edits...",    IDM_DISCARD_ARCHIVE_EDIT
+    MENUITEM "Undo Archive Edit\tCtrl+Z",   IDM_UNDO_ARCHIVE_EDIT
+    MENUITEM "Find in Archive...\tCtrl+F",   IDM_ARCHIVE_FIND
+    MY_MENUITEM_SEPARATOR
+#endif
     MENUITEM "Select &All\tShift+[Grey +]", IDM_SELECT_ALL
     MENUITEM "Deselect All\tShift+[Grey -]", IDM_DESELECT_ALL
     MENUITEM "&Invert Selection\tGrey *",   IDM_INVERT_SELECTION
@@ -98,6 +118,23 @@ BEGIN
     MENUITEM "S&mall Icons\tCtrl+2",        IDM_VIEW_SMALL_ICONS
     MENUITEM "&List\tCtrl+3",               IDM_VIEW_LIST
     MENUITEM "&Details\tCtrl+4",            IDM_VIEW_DETAILS, MY_MFS_CHECKED
+#ifndef UNDER_CE
+    MENUITEM "Quick View",            IDM_COMPACT_MODE
+    MY_MENUITEM_SEPARATOR
+    MENUITEM "Light theme",                 IDM_VIEW_LIGHT_THEME
+    MENUITEM "Browse Selected Folder in Columns", IDM_BROWSE_IN_COLUMNS
+    MENUITEM "Hover Preview",               IDM_HOVER_PREVIEW
+    MENUITEM "Preview Pane",          IDM_VIEW_IMAGE_PREVIEW
+    MENUITEM "Navigation Sidebar\tCtrl+Shift+L", IDM_VIEW_NAVIGATION
+    POPUP "F&avorites" MY_MENUITEM_ID(IDM_FAVORITES)
+    BEGIN
+      POPUP "&Add folder to Favorites as" MY_MENUITEM_ID(IDM_ADD_TO_FAVORITES)
+      BEGIN
+        MY_MENUITEM_SEPARATOR
+      END
+      MY_MENUITEM_SEPARATOR
+    END
+#endif
     MY_MENUITEM_SEPARATOR
     MENUITEM "Name\tCtrl+F3",               IDM_VIEW_ARANGE_BY_NAME
     MENUITEM "Type\tCtrl+F4",               IDM_VIEW_ARANGE_BY_TYPE
@@ -131,6 +168,7 @@ BEGIN
     // MENUITEM "Show deleted files",          IDM_VIEW_SHOW_DELETED
 
   END
+#ifdef UNDER_CE
   POPUP "F&avorites" MY_MENUITEM_ID(IDM_FAVORITES)
   BEGIN
     POPUP "&Add folder to Favorites as" MY_MENUITEM_ID(IDM_ADD_TO_FAVORITES)
@@ -139,8 +177,14 @@ BEGIN
     END
     MY_MENUITEM_SEPARATOR
   END
+#endif
   POPUP "&Tools" MY_MENUITEM_ID(IDM_TOOLS)
   BEGIN
+#ifndef UNDER_CE
+    MENUITEM "File Box",                    IDM_FILE_BOX
+    MENUITEM "Password Book...",            IDM_PASSWORD_BOOK
+    MY_MENUITEM_SEPARATOR
+#endif
     MENUITEM "&Options...",                 IDM_OPTIONS
     MY_MENUITEM_SEPARATOR
     MENUITEM "&Benchmark",                  IDM_BENCHMARK
@@ -156,15 +200,23 @@ BEGIN
     MENUITEM "&Contents...\tF1",            IDM_HELP_CONTENTS
   #endif
     MY_MENUITEM_SEPARATOR
+#ifdef PAWZIP_GUI
+  MENUITEM "&About Originium...",           IDM_ABOUT
+#else
   MENUITEM "&About 7-Zip...",               IDM_ABOUT
+#endif
   END
 END
 
 
+#ifdef UNDER_CE
 IDI_ICON  ICON  "../../UI/FileManager/FM.ico"
+#else
+IDI_ICON  ICON  "../../UI/FileManager/Originium.ico"
+#endif
 
 #ifndef UNDER_CE
-1  24  MOVEABLE PURE   "../../UI/FileManager/7zFM.exe.manifest"
+1  24  MOVEABLE PURE   "../../UI/FileManager/Originium.exe.manifest"
 #endif
 
 IDB_ADD        BITMAP  "../../UI/FileManager/Add.bmp"
@@ -280,6 +332,7 @@ END
 #include "LangPage.rc"
 #include "LinkDialog.rc"
 #include "ListViewDialog.rc"
+
 #include "MemDialog.rc"
 #include "MenuPage.rc"
 #include "MessagesDialog.rc"

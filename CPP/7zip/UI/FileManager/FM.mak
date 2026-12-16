@@ -4,8 +4,10 @@ CFLAGS = $(CFLAGS) \
 !IFDEF UNDER_CE
 LIBS = $(LIBS) ceshell.lib Commctrl.lib
 !ELSE
-LIBS = $(LIBS) comctl32.lib htmlhelp.lib comdlg32.lib Mpr.lib Gdi32.lib
-CFLAGS = $(CFLAGS) -DZ7_DEVICE_FILE
+LIBS = $(LIBS) comctl32.lib htmlhelp.lib comdlg32.lib Mpr.lib Gdi32.lib windowscodecs.lib xmllite.lib
+CFLAGS = $(CFLAGS) -DZ7_DEVICE_FILE -DPAWZIP_GUI -utf-8
+RFLAGS = $(RFLAGS) -dPAWZIP_GUI
+PAWZIP_LANG_SOURCE = ..\..\..\..\Lang\zh-cn.txt
 LFLAGS = $(LFLAGS) /DELAYLOAD:mpr.dll
 LIBS = $(LIBS) delayimp.lib
 !ENDIF
@@ -79,11 +81,19 @@ FM_OBJS = $(FM_OBJS) \
   $O\FSDrives.obj \
   $O\LinkDialog.obj \
   $O\NetFolder.obj \
+  $O\PanelImagePreview.obj \
+  $O\MarkdownPreview.obj \
+  $O\ToolbarGlyphs.obj \
+  $O\WorkspaceNavigation.obj \
 
 WIN_OBJS = $(WIN_OBJS) \
   $O\FileSystem.obj \
   $O\Net.obj \
   $O\SecurityUtils.obj \
+
+C_OBJS = $(C_OBJS) \
+  $O\MarkdownParser.obj \
+  $O\MarkdownEntities.obj \
 
 !ENDIF
 

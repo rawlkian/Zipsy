@@ -1,6 +1,7 @@
 // CompressDialog.cpp
 
 #include "StdAfx.h"
+#include "../Common/ProductName.h"
 
 #include "../../../../C/CpuArch.h"
 
@@ -31,6 +32,10 @@ extern bool g_IsNT;
 #endif
 
 #include "../FileManager/LangUtils.h"
+
+#if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+#include "../../../Windows/Control/PawzipStyle.h"
+#endif
 
 #include "CompressDialogRes.h"
 #include "ExtractRes.h"
@@ -434,6 +439,20 @@ bool CCompressDialog::OnInit()
   // LangSetDlgItemText(*this, IDB_COMPRESS_OPTIONS, IDS_OPTIONS); // IDG_COMPRESS_OPTIONS
   #endif
 
+  #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+  const bool chinese = g_LangID.IsPrefixedBy(L"zh-");
+  if (chinese)
+  {
+    SetItemText(IDT_CRATE_ARCHIVE_HEADING, L"\x521B\x5EFA\x538B\x7F29\x5305");
+    SetItemText(IDT_CRATE_DESTINATION, L"\x4FDD\x5B58\x4F4D\x7F6E");
+    SetItemText(IDB_COMPRESS_SET_ARCHIVE, L"\x66F4\x6539");
+    SetItemText(IDB_COMPRESS_PRESETS, L"压缩预设…");
+    SetItemText(IDOK, L"\x521B\x5EFA\x538B\x7F29\x5305");
+  }
+  ::SendMessage(GetItem(IDT_CRATE_ARCHIVE_HEADING), WM_SETFONT, (WPARAM)NPawzipStyle::HeadingFont(), FALSE);
+  ::SetPropW(GetItem(IDX_COMPRESS_DEL), L"PawzipDangerText", (HANDLE)1);
+  #endif
+
   {
     size_t size = (size_t)sizeof(size_t) << 29;
     _ramSize_Defined = NSystem::GetRamSize(size);
@@ -544,6 +563,10 @@ bool CCompressDialog::OnInit()
 
   FormatChanged(false); // isChanged
 
+  #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+  InitCreationView(chinese);
+  #endif
+
   // OnButtonSFX();
 
   NormalizePosition();
@@ -583,10 +606,232 @@ void CCompressDialog::UpdatePasswordControl()
   _password2Control.Show_Bool(!showPassword);
 }
 
+#if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+namespace {
+
+struct CCreationPreset
+{
+  unsigned Control;
+  const wchar_t *English;
+  const wchar_t *Chinese;
+  bool SevenZip;
+  UInt32 Level;
+};
+
+const CCreationPreset kCreationPresets[] = {
+  { IDB_COMPRESS_SHARE, L"Share (ZIP)", L"通用分享 ZIP", false, 5 },
+  { IDB_COMPRESS_FAST, L"Fast (ZIP)", L"快速 ZIP", false, 1 },
+  { IDB_COMPRESS_SMALL, L"Smallest (7z)", L"高压缩率 7z", true, 9 },
+  { IDB_COMPRESS_STORE, L"Store (ZIP)", L"仅打包 ZIP", false, 0 }
+};
+
+const unsigned kAdvancedCreationControls[] = {
+  IDB_COMPRESS_PRESETS, IDT_COMPRESS_METHOD, IDC_COMPRESS_METHOD, IDT_COMPRESS_DICTIONARY,
+  IDC_COMPRESS_DICTIONARY, IDT_SPLIT_TO_VOLUMES, IDC_COMPRESS_VOLUME, IDT_COMPRESS_THREADS,
+  IDC_COMPRESS_THREADS, IDT_COMPRESS_HARDWARE_THREADS, IDG_COMPRESS_OPTIONS,
+  IDT_COMPRESS_ORDER, IDC_COMPRESS_ORDER, IDT_COMPRESS_SOLID, IDC_COMPRESS_SOLID,
+  IDT_COMPRESS_UPDATE_MODE, IDC_COMPRESS_UPDATE_MODE, IDT_COMPRESS_PATH_MODE,
+  IDC_COMPRESS_PATH_MODE, IDX_COMPRESS_SFX, IDX_COMPRESS_SHARED, IDG_COMPRESS_ENCRYPTION,
+  IDT_COMPRESS_PARAMETERS, IDE_COMPRESS_PARAMETERS, IDB_COMPRESS_OPTIONS,
+  IDT_COMPRESS_OPTIONS, IDHELP
+};
+
+const unsigned kCompressionMemoryControls[] = {
+  IDT_COMPRESS_MEMORY, IDT_COMPRESS_MEMORY_VALUE,
+  IDT_COMPRESS_MEMORY_DE, IDT_COMPRESS_MEMORY_DE_VALUE, IDC_COMPRESS_MEM_USE
+};
+
+struct CCreationControlPosition
+{
+  unsigned Id;
+  int Y;
+  int X;     // -1 preserves the detailed layout coordinate
+  int Width; // 0 preserves the detailed layout width
+};
+
+const CCreationControlPosition kSimpleCreationPositions[] = {
+  { IDT_COMPRESS_FORMAT, 125, -1, 0 }, { IDC_COMPRESS_FORMAT, 137, -1, 0 },
+  { IDT_COMPRESS_LEVEL, 125, -1, 0 }, { IDC_COMPRESS_LEVEL, 137, -1, 0 },
+  { IDT_PASSWORD_ENTER, 165, 8, 196 }, { IDE_COMPRESS_PASSWORD1, 177, 8, 196 },
+  { IDT_PASSWORD_REENTER, 165, 212, 196 }, { IDE_COMPRESS_PASSWORD2, 177, 212, 196 },
+  { IDX_PASSWORD_SHOW, 202, 8, 196 },
+  { IDT_COMPRESS_ENCRYPTION_METHOD, 202, 212, 196 }, { IDC_COMPRESS_ENCRYPTION_METHOD, 214, 212, 196 },
+  { IDX_COMPRESS_DEL, 244, 8, 184 },
+  { IDCANCEL, 241, -1, 0 }, { IDOK, 241, -1, 0 }
+};
+
+}
+
+void CCompressDialog::InitCreationView(bool chinese)
+{
+  const int selectionHeight = NPawzipStyle::Scale(19);
+  const unsigned fields[] = {IDC_COMPRESS_ARCHIVE, IDC_COMPRESS_FORMAT, IDC_COMPRESS_LEVEL,
+      IDC_COMPRESS_METHOD, IDC_COMPRESS_DICTIONARY, IDC_COMPRESS_VOLUME, IDC_COMPRESS_THREADS,
+      IDC_COMPRESS_ORDER, IDC_COMPRESS_SOLID, IDC_COMPRESS_UPDATE_MODE, IDC_COMPRESS_PATH_MODE,
+      IDC_COMPRESS_ENCRYPTION_METHOD, IDC_COMPRESS_MEM_USE};
+  for (unsigned i = 0; i < Z7_ARRAY_SIZE(fields); ++i)
+    ::SendMessage(GetItem(fields[i]), CB_SETITEMHEIGHT, (WPARAM)-1, selectionHeight);
+
+  RECT client;
+  ::GetClientRect(*this, &client);
+  _detailedClientHeight = client.bottom;
+  for (unsigned i = 0; i < Z7_ARRAY_SIZE(kSimpleCreationPositions); ++i)
+  {
+    RECT original;
+    GetClientRectOfItem(kSimpleCreationPositions[i].Id, original);
+    _detailedCreationPositions.Add(original);
+  }
+
+  if (chinese)
+    SetItemText(IDT_COMPRESS_QUICK_PRESETS, L"快速预设");
+  ::SetPropW(GetItem(IDT_COMPRESS_QUICK_PRESETS), L"PawzipAccentText", (HANDLE)1);
+  for (unsigned i = 0; i < Z7_ARRAY_SIZE(kCreationPresets); ++i)
+  {
+    const CCreationPreset &preset = kCreationPresets[i];
+    SetItemText(preset.Control, chinese ? preset.Chinese : preset.English);
+  }
+
+  SetCreationView(!NCompression::ReadDetailedCreationView());
+  RefreshCreationPresets();
+}
+
+void CCompressDialog::SetCreationView(bool simple)
+{
+  _simpleView = simple;
+  const bool chinese = g_LangID.IsPrefixedBy(L"zh-");
+  SetItemText(IDB_COMPRESS_VIEW, simple
+      ? (chinese ? L"详细模式" : L"Detailed mode")
+      : (chinese ? L"简洁模式" : L"Simple mode"));
+
+  for (unsigned i = 0; i < Z7_ARRAY_SIZE(kAdvancedCreationControls); ++i)
+    ShowItem_Bool(kAdvancedCreationControls[i], !simple);
+  for (unsigned i = 0; i < Z7_ARRAY_SIZE(kCreationPresets); ++i)
+    ShowItem_Bool(kCreationPresets[i].Control, simple);
+  ShowItem_Bool(IDT_COMPRESS_QUICK_PRESETS, simple);
+
+  const CFormatInfo &format = g_Formats[GetStaticFormatIndex()];
+  for (unsigned i = 0; i < Z7_ARRAY_SIZE(kCompressionMemoryControls); ++i)
+    ShowItem_Bool(kCompressionMemoryControls[i], !simple && format.MemUse_());
+  ShowItem_Bool(IDX_COMPRESS_ENCRYPT_FILE_NAMES, !simple && format.EncryptFileNames_());
+  ShowItem_Bool(IDX_COMPRESS_DEL, !simple || IsButtonCheckedBool(IDX_COMPRESS_DEL));
+
+  for (unsigned i = 0; i < Z7_ARRAY_SIZE(kSimpleCreationPositions); ++i)
+  {
+    const CCreationControlPosition &item = kSimpleCreationPositions[i];
+    const RECT &original = _detailedCreationPositions[i];
+    RECT position = { item.X, item.Y, item.Width, 0 };
+    ::MapDialogRect(*this, &position);
+    const int x = simple && item.X >= 0 ? position.left : original.left;
+    const int y = simple ? position.top : original.top;
+    const int width = simple && item.Width ? position.right : RECT_SIZE_X(original);
+    ::SetWindowPos(GetItem(item.Id), NULL, x, y, width, RECT_SIZE_Y(original),
+        SWP_NOZORDER | SWP_NOACTIVATE | (item.Width == 0 ? SWP_NOSIZE : 0));
+  }
+
+  RECT window;
+  RECT client;
+  ::GetWindowRect(*this, &window);
+  ::GetClientRect(*this, &client);
+  RECT compact = { 0, 0, 0, 266 };
+  ::MapDialogRect(*this, &compact);
+  const int newHeight = simple ? compact.bottom : _detailedClientHeight;
+  ::SetWindowPos(*this, NULL, window.left, window.top + (client.bottom - newHeight) / 2,
+      RECT_SIZE_X(window), RECT_SIZE_Y(window) + newHeight - client.bottom, SWP_NOACTIVATE | SWP_NOZORDER);
+  NormalizePosition();
+  ::RedrawWindow(*this, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+}
+
+int CCompressDialog::FindPresetFormat(unsigned preset)
+{
+  for (int i = 0, count = m_Format.GetCount(); i < count; ++i)
+  {
+    const CArcInfoEx &format = (*ArcFormats)[(unsigned)m_Format.GetItemData(i)];
+    if (kCreationPresets[preset].SevenZip ? format.Is_7z() : format.Is_Zip())
+      return i;
+  }
+  return CB_ERR;
+}
+
+void CCompressDialog::RefreshCreationPresets()
+{
+  const int currentFormat = m_Format.GetCurSel();
+  const UInt32 currentLevel = GetLevel();
+  for (unsigned i = 0; i < Z7_ARRAY_SIZE(kCreationPresets); ++i)
+  {
+    const HWND button = GetItem(kCreationPresets[i].Control);
+    const int format = FindPresetFormat(i);
+    ::EnableWindow(button, format != CB_ERR);
+    if (format != CB_ERR && format == currentFormat && kCreationPresets[i].Level == currentLevel)
+      ::SetPropW(button, L"PawzipPrimaryAction", (HANDLE)1);
+    else
+      ::RemovePropW(button, L"PawzipPrimaryAction");
+    ::InvalidateRect(button, NULL, FALSE);
+  }
+}
+
+void CCompressDialog::ApplyPreset(unsigned preset)
+{
+  const int format = FindPresetFormat(preset);
+  if (format == CB_ERR)
+    return;
+  if (format != m_Format.GetCurSel())
+  {
+    m_Format.SetCurSel(format);
+    OnCommand(CBN_SELCHANGE, IDC_COMPRESS_FORMAT, 0);
+  }
+  const int oldLevel = m_Level.GetCurSel();
+  SetNearestSelectComboBox(m_Level, kCreationPresets[preset].Level);
+  if (m_Level.GetCurSel() != oldLevel)
+    OnCommand(CBN_SELCHANGE, IDC_COMPRESS_LEVEL, 0);
+}
+
+void CCompressDialog::ChoosePreset(HWND button)
+{
+  HMENU menu = ::CreatePopupMenu();
+  if (!menu)
+    return;
+  const bool chinese = g_LangID.IsPrefixedBy(L"zh-");
+  for (unsigned i = 0; i < Z7_ARRAY_SIZE(kCreationPresets); ++i)
+  {
+    const CCreationPreset &preset = kCreationPresets[i];
+    const int format = FindPresetFormat(i);
+    UINT flags = MF_STRING;
+    if (format == CB_ERR)
+      flags |= MF_GRAYED;
+    else if (format == m_Format.GetCurSel() && preset.Level == GetLevel())
+      flags |= MF_CHECKED;
+    ::AppendMenuW(menu, flags, i + 1, chinese ? preset.Chinese : preset.English);
+  }
+  RECT bounds;
+  ::GetWindowRect(button, &bounds);
+  const UINT selected = (UINT)::TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY,
+      bounds.left, bounds.bottom, 0, *this, NULL);
+  ::DestroyMenu(menu);
+  if (selected != 0 && selected <= Z7_ARRAY_SIZE(kCreationPresets))
+    ApplyPreset(selected - 1);
+}
+#endif
+
 bool CCompressDialog::OnButtonClicked(unsigned buttonID, HWND buttonHWND)
 {
   switch (buttonID)
   {
+    #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+    case IDB_COMPRESS_PRESETS:
+      ChoosePreset(buttonHWND);
+      return true;
+    case IDB_COMPRESS_VIEW:
+      SetCreationView(!_simpleView);
+      return true;
+    case IDB_COMPRESS_SHARE:
+    case IDB_COMPRESS_FAST:
+    case IDB_COMPRESS_SMALL:
+    case IDB_COMPRESS_STORE:
+      for (unsigned i = 0; i < Z7_ARRAY_SIZE(kCreationPresets); ++i)
+        if (buttonID == kCreationPresets[i].Control)
+          ApplyPreset(i);
+      return true;
+    #endif
     case IDB_COMPRESS_SET_ARCHIVE:
     {
       OnButtonSetArchive();
@@ -757,7 +1002,12 @@ void CCompressDialog::FormatChanged(bool isChanged)
   EnableItem(IDC_COMPRESS_ENCRYPTION_METHOD, encrypt);
   EnableItem(IDX_COMPRESS_ENCRYPT_FILE_NAMES, fi.EncryptFileNames_());
 
+  #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+  ShowItem_Bool(IDX_COMPRESS_ENCRYPT_FILE_NAMES, !_simpleView && fi.EncryptFileNames_());
+  RefreshCreationPresets();
+  #else
   ShowItem_Bool(IDX_COMPRESS_ENCRYPT_FILE_NAMES, fi.EncryptFileNames_());
+  #endif
 
   SetEncryptionMethod();
   SetMemoryUsage();
@@ -1228,7 +1478,7 @@ void CCompressDialog::OnOK()
         wchar_t s[32];
         ConvertUInt64ToString(volumeSize, s);
         if (::MessageBoxW(*this, MyFormatNew(IDS_SPLIT_CONFIRM, s),
-            L"7-Zip", MB_YESNOCANCEL | MB_ICONQUESTION) != IDYES)
+            Z7_UI_PRODUCT_NAME_W, MB_YESNOCANCEL | MB_ICONQUESTION) != IDYES)
           return;
       }
     }
@@ -1364,6 +1614,9 @@ bool CCompressDialog::OnCommand(unsigned code, unsigned itemID, LPARAM lParam)
         SetNumThreads();
         CheckSFXNameChange();
         SetMemoryUsage();
+        #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+        RefreshCreationPresets();
+        #endif
         return true;
       }
       
@@ -1884,6 +2137,7 @@ void CCompressDialog::SetDictionary2()
   const int methodID = GetMethodID();
   const UInt32 level = GetLevel2();
 
+  #if !defined(PAWZIP_GUI) || defined(UNDER_CE)
   {
     RECT r, rLabel;
     GetClientRectOfItem(IDT_COMPRESS_DICTIONARY, rLabel);
@@ -1928,6 +2182,7 @@ void CCompressDialog::SetDictionary2()
     }
     // ShowItem_Bool(IDC_COMPRESS_DICTIONARY2, showDict2);
   }
+  #endif
 
   if (methodID < 0)
     return;
@@ -2772,11 +3027,16 @@ void CCompressDialog::SetMemUseCombo()
 
   {
     const bool enable = fi.MemUse_();
+    #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+    for (unsigned i = 0; i < Z7_ARRAY_SIZE(kCompressionMemoryControls); ++i)
+      ShowItem_Bool(kCompressionMemoryControls[i], enable && !_simpleView);
+    #else
     ShowItem_Bool(IDT_COMPRESS_MEMORY, enable);
     ShowItem_Bool(IDT_COMPRESS_MEMORY_VALUE, enable);
     ShowItem_Bool(IDT_COMPRESS_MEMORY_DE, enable);
     ShowItem_Bool(IDT_COMPRESS_MEMORY_DE_VALUE, enable);
     ShowItem_Bool(IDC_COMPRESS_MEM_USE, enable);
+    #endif
     EnableItem(IDC_COMPRESS_MEM_USE, enable);
     if (!enable)
       return;
@@ -3397,6 +3657,13 @@ void COptionsDialog::GetButton_Bool1(UINT id, CBool1 &b1)
 void COptionsDialog::CheckButton_BoolBox(
     bool supported, const CBoolPair &b2, CBoolBox &bb)
 {
+  #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+  bb.IsSupported = supported;
+  const UINT state = b2.Def ? (b2.Val ? BST_CHECKED : BST_UNCHECKED) : BST_INDETERMINATE;
+  CheckButton(bb.Id, state);
+  EnableItem(bb.Id, supported);
+  ShowItem_Bool(bb.Id, supported);
+  #else
   const bool isSet = b2.Def;
   const bool val = isSet ? b2.Val : bb.DefaultVal;
 
@@ -3407,13 +3674,20 @@ void COptionsDialog::CheckButton_BoolBox(
   CheckButton (bb.Id, val);
   EnableItem (bb.Id, isSet);
   ShowItem_Bool (bb.Id, supported);
+  #endif
 }
 
 void COptionsDialog::GetButton_BoolBox(CBoolBox &bb)
 {
+  #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+  const LRESULT state = ::SendMessage(GetItem(bb.Id), BM_GETCHECK, 0, 0);
+  bb.BoolPair.Def = state != BST_INDETERMINATE;
+  bb.BoolPair.Val = bb.BoolPair.Def ? state == BST_CHECKED : bb.DefaultVal;
+  #else
   // we save value for invisible buttons too
   bb.BoolPair.Val = IsButtonCheckedBool (bb.Id);
   bb.BoolPair.Def = IsButtonCheckedBool (bb.Set_Id);
+  #endif
 }
 
 
@@ -3568,13 +3842,18 @@ void COptionsDialog::SetPrec()
     const int count = m_Prec.GetCount();
     const bool showPrec = (count != 0);
     ShowItem_Bool(IDC_COMPRESS_TIME_PREC, showPrec);
+    #if !defined(PAWZIP_GUI) || defined(UNDER_CE)
     ShowItem_Bool(IDT_COMPRESS_TIME_PREC, showPrec);
+    #endif
     EnableItem(IDC_COMPRESS_TIME_PREC, isSet && (count > 1));
 
     CheckButton(IDX_COMPRESS_PREC_SET, isSet);
     const bool setIsSupported = isSet || (count > 1);
     EnableItem(IDX_COMPRESS_PREC_SET, setIsSupported);
     ShowItem_Bool(IDX_COMPRESS_PREC_SET, setIsSupported);
+    #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+    ShowItem_Bool(IDT_COMPRESS_TIME_PREC, showPrec && !setIsSupported);
+    #endif
   }
 
   SetTimeMAC();
@@ -3641,7 +3920,9 @@ void COptionsDialog::SetTimeMAC()
     if (!isSingleFile)
     {
       // we can hide changing checkboxes for MTime here:
+      #if !defined(PAWZIP_GUI) || defined(UNDER_CE)
       ShowItem_Bool (MTime.Set_Id, false);
+      #endif
       EnableItem (MTime.Id, false);
     }
   }
@@ -3695,6 +3976,37 @@ static const UInt32 kLangIDs_Options[] =
 #endif
 
 
+#if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+static void CompactCompressionOptions(HWND dialog)
+{
+  const HWND ntfs = ::GetDlgItem(dialog, IDG_COMPRESS_NTFS);
+  if (!ntfs || (::GetWindowLong(ntfs, GWL_STYLE) & WS_VISIBLE))
+    return;
+  const HWND format = ::GetDlgItem(dialog, IDT_COMPRESS_TIME_INFO);
+  RECT group, info, outer;
+  if (!::GetWindowRect(ntfs, &group) || !::GetWindowRect(format, &info)
+      || !::GetWindowRect(dialog, &outer))
+    return;
+  const int gap = info.top - group.top;
+  if (gap <= 0)
+    return;
+
+  // Move only the controls below the hidden NTFS group, keeping native dialog units intact.
+  for (HWND item = ::GetWindow(dialog, GW_CHILD); item; item = ::GetWindow(item, GW_HWNDNEXT))
+  {
+    RECT bounds;
+    if (::GetWindowRect(item, &bounds) && bounds.top >= info.top)
+    {
+      POINT pos = {bounds.left, bounds.top - gap};
+      ::ScreenToClient(dialog, &pos);
+      ::SetWindowPos(item, NULL, pos.x, pos.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+  }
+  ::SetWindowPos(dialog, NULL, outer.left, outer.top + gap / 2, outer.right - outer.left,
+      outer.bottom - outer.top - gap, SWP_NOZORDER | SWP_NOACTIVATE);
+}
+#endif
+
 bool COptionsDialog::OnInit()
 {
   #ifdef Z7_LANG
@@ -3702,6 +4014,15 @@ bool COptionsDialog::OnInit()
   LangSetDlgItems(*this, kLangIDs_Options, Z7_ARRAY_SIZE(kLangIDs_Options));
   // LangSetDlgItemText(*this, IDB_COMPRESS_TIME_DEFAULT, IDB_COMPRESS_TIME_DEFAULT);
   // LangSetDlgItemText(*this, IDX_COMPRESS_TIME_DEFAULT, IDX_COMPRESS_TIME_DEFAULT);
+  #endif
+
+  #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+  if (g_LangID.IsPrefixedBy(L"zh-"))
+  {
+    SetItemText(IDT_COMPRESS_TIME_MODE,
+        L"\x6A2A\x7EBF\xFF1A\x6309\x683C\x5F0F\x9ED8\x8BA4    \x52FE\x9009\xFF1A\x542F\x7528    \x7A7A\x767D\xFF1A\x5173\x95ED");
+    SetItemText(IDX_COMPRESS_PREC_SET, L"\x81EA\x5B9A\x4E49\x65F6\x95F4\x6233\x7CBE\x5EA6");
+  }
   #endif
 
   LangString(IDS_COMPRESS_SEC, SecString);
@@ -3756,6 +4077,9 @@ bool COptionsDialog::OnInit()
   
   SetPrec();
 
+  #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+  CompactCompressionOptions(*this);
+  #endif
   NormalizePosition();
 
   return CModalDialog::OnInit();

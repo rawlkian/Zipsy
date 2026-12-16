@@ -1,5 +1,8 @@
 <?xml version="1.0"?>
 
+<!-- Legacy native MSI definition. It does not package the .NET desktop application.
+     Release the WPF build with Desktop/Originium/Publish.ps1 instead. -->
+
 <?define VerMajor = "26" ?>
 <?define VerMinor = "06" ?>
 <?define VerBuild = "00" ?>
@@ -8,7 +11,7 @@
 <?define MmmmVer = "$(var.MmVer).$(var.VerBuild).0" ?>
 <?define UpgradeMinVer = "4.38" ?>
 
-<?define ProductName = "7-Zip" ?>
+<?define ProductName = "Pawzip" ?>
 
 <?ifndef MyCPU?>
   <?define MyCPU = "Intel" ?>
@@ -38,9 +41,9 @@
 <?endif ?>
 
 
-<?define ShellExtId = "{23170F69-40C1-278A-1000-000100020000}" ?>
+<?define ShellExtId = "{B5BA339B-4C3C-4A36-B46A-829F5BC30986}" ?>
 
-<?define BaseId = "23170F69-40C1-270$(var.CpuId)" ?>
+<?define BaseId = "B5BA339B-4C3C-4A3$(var.CpuId)" ?>
 <?define BaseIdVer = "$(var.BaseId)-$(var.MmHex)-$(var.VerBuild)00" ?>
 <?define ProductId   = "$(var.BaseIdVer)01000000" ?>
 <?define PackageId   = "$(var.BaseIdVer)02000000" ?>
@@ -107,10 +110,10 @@
     <Property Id="MSIRMSHUTDOWN" Value="2"/>
 
     <Property Id="INSTALLDIR">
-      <RegistrySearch Id="My7zipPathLM"  Type="raw" Root="HKLM" Key="Software\7-Zip" Name="Path" />
-      <RegistrySearch Id="My7zipPathLM2" Type="raw" Root="HKLM" Key="Software\7-Zip" Name="Path$(var.NumBits)" />
-      <RegistrySearch Id="My7zipPath"    Type="raw" Root="HKCU" Key="Software\7-Zip" Name="Path" />
-      <RegistrySearch Id="My7zipPath2"   Type="raw" Root="HKCU" Key="Software\7-Zip" Name="Path$(var.NumBits)" />
+      <RegistrySearch Id="My7zipPathLM"  Type="raw" Root="HKLM" Key="Software\Pawzip" Name="Path" />
+      <RegistrySearch Id="My7zipPathLM2" Type="raw" Root="HKLM" Key="Software\Pawzip" Name="Path$(var.NumBits)" />
+      <RegistrySearch Id="My7zipPath"    Type="raw" Root="HKCU" Key="Software\Pawzip" Name="Path" />
+      <RegistrySearch Id="My7zipPath2"   Type="raw" Root="HKCU" Key="Software\Pawzip" Name="Path$(var.NumBits)" />
     </Property>
 
     <Property Id="ALLUSERS">2</Property>
@@ -124,46 +127,46 @@
 
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="$(var.PFilesFolder)" Name="Files">
-        <Directory Id="INSTALLDIR" Name="7-Zip">
+        <Directory Id="INSTALLDIR" Name="Pawzip">
 
           <Component Id="InstallRegCU" Guid="$(var.CompInstallRegCU)" DiskId="1" Win64="$(var.Is64)">
-            <Registry Id="MyInstallRegCU"  Root="HKCU" Key="Software\7-Zip" Name="Path" Action="write" Type="string" Value="[INSTALLDIR]" />
-            <Registry Id="MyInstallRegCU2" Root="HKCU" Key="Software\7-Zip" Name="Path$(var.NumBits)" Action="write" Type="string" Value="[INSTALLDIR]" />
+            <Registry Id="MyInstallRegCU"  Root="HKCU" Key="Software\Pawzip" Name="Path" Action="write" Type="string" Value="[INSTALLDIR]" />
+            <Registry Id="MyInstallRegCU2" Root="HKCU" Key="Software\Pawzip" Name="Path$(var.NumBits)" Action="write" Type="string" Value="[INSTALLDIR]" />
           </Component>
           <Component Id="InstallRegLM" Guid="$(var.CompInstallRegLM)" DiskId="1" Win64="$(var.Is64)">
             <Condition>Privileged</Condition>
-            <Registry Id="MyInstallRegLM"  Root="HKLM" Key="Software\7-Zip" Name="Path" Action="write" Type="string" Value="[INSTALLDIR]" />
-            <Registry Id="MyInstallRegLM2" Root="HKLM" Key="Software\7-Zip" Name="Path$(var.NumBits)" Action="write" Type="string" Value="[INSTALLDIR]" />
+            <Registry Id="MyInstallRegLM"  Root="HKLM" Key="Software\Pawzip" Name="Path" Action="write" Type="string" Value="[INSTALLDIR]" />
+            <Registry Id="MyInstallRegLM2" Root="HKLM" Key="Software\Pawzip" Name="Path$(var.NumBits)" Action="write" Type="string" Value="[INSTALLDIR]" />
           </Component>
           
 
           <Component Id="InstallRegWild" Guid="$(var.CompInstallRegWild)" DiskId="1" Win64="$(var.Is64)">
             <Registry Id="MyInstallRegWild" Action="write" Type="string"
-               Root="HKCR" Key="*\shellex\ContextMenuHandlers\7-Zip"
+               Root="HKCR" Key="*\shellex\ContextMenuHandlers\Pawzip"
                Value="$(var.ShellExtId)" />
           </Component>
 
           <Component Id="InstallRegDirectory" Guid="$(var.CompInstallRegDirectory)" DiskId="1" Win64="$(var.Is64)">
             <Registry Id="MyInstallRegDirectory" Action="write" Type="string"
-               Root="HKCR" Key="Directory\shellex\ContextMenuHandlers\7-Zip"
+               Root="HKCR" Key="Directory\shellex\ContextMenuHandlers\Pawzip"
                Value="$(var.ShellExtId)" />
           </Component>
 
           <Component Id="InstallRegFolder" Guid="$(var.CompInstallRegFolder)" DiskId="1" Win64="$(var.Is64)">
             <Registry Id="MyInstallRegFolder" Action="write" Type="string"
-               Root="HKCR" Key="Folder\shellex\ContextMenuHandlers\7-Zip"
+               Root="HKCR" Key="Folder\shellex\ContextMenuHandlers\Pawzip"
                Value="$(var.ShellExtId)" />
           </Component>
 
           <Component Id="InstallRegDirDD" Guid="$(var.CompInstallRegDirDD)" DiskId="1" Win64="$(var.Is64)">
             <Registry Id="MyInstallRegDirDD" Action="write" Type="string"
-               Root="HKCR" Key="Directory\shellex\DragDropHandlers\7-Zip"
+               Root="HKCR" Key="Directory\shellex\DragDropHandlers\Pawzip"
                Value="$(var.ShellExtId)" />
           </Component>
 
           <Component Id="InstallRegDriveDD" Guid="$(var.CompInstallRegDriveDD)" DiskId="1" Win64="$(var.Is64)">
             <Registry Id="MyInstallRegDriveDD" Action="write" Type="string"
-               Root="HKCR" Key="Drive\shellex\DragDropHandlers\7-Zip"
+               Root="HKCR" Key="Drive\shellex\DragDropHandlers\Pawzip"
                Value="$(var.ShellExtId)" />
           </Component>
 
@@ -171,33 +174,33 @@
             <Condition>Privileged</Condition>
             <Registry Id="MyInstallRegApproved" Action="write" Type="string"
                Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved"
-               Name="$(var.ShellExtId)" Value="7-Zip Shell Extension" />
+               Name="$(var.ShellExtId)" Value="Pawzip Shell Extension" />
           </Component>
 
 
           <Component Id="InstallRegAppPath" Guid="$(var.CompInstallRegAppPath)" DiskId="1" Win64="$(var.Is64)">
             <Condition>Privileged</Condition>
             <Registry Id="MyInstallRegAppPath" Action="write" Type="string"
-               Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\7zFM.exe"
-               Value="[INSTALLDIR]7zFM.exe" />
+               Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\Pawzip.exe"
+               Value="[INSTALLDIR]Pawzip.exe" />
             <Registry Id="MyInstallRegAppPath2" Action="write" Type="string"
-               Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\7zFM.exe" Name="Path"
+               Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\Pawzip.exe" Name="Path"
                Value="[INSTALLDIR]" />
           </Component>
 
           <Component Id="Fm" Guid="$(var.CompFm)" DiskId="1" Win64="$(var.Is64)">
-            <File Id="_7zFM.exe" Name="7zFM.exe">
-              <Shortcut Id="startmenuFmShortcut" Directory="PMenu" Name="7zipFM" LongName="7-Zip File Manager" />
+            <File Id="_Pawzip.exe" Name="Pawzip.exe">
+              <Shortcut Id="startmenuFmShortcut" Directory="PMenu" Name="Pawzip" LongName="Pawzip File Manager" />
             </File>
           </Component>
 
           <?if $(var.MyCPU) = "x64" ?>
 
           <Component Id="ShellExt32" Guid="$(var.CompShellExt2)" DiskId="1" Win64="no">
-            <File Id="_7zip32.dll" Name="7-zip32.dll" />
+            <File Id="_7zip32.dll" Name="Pawzip.Shell32.dll" />
             <Registry Id="shellReg0_32" Action="write" Type="string" Root="HKCR"
                Key="CLSID\$(var.ShellExtId)\InprocServer32"
-               Value="[INSTALLDIR]7-zip32.dll" />
+               Value="[INSTALLDIR]Pawzip.Shell32.dll" />
             <Registry Id="shellReg1_32" Action="write" Type="string" Root="HKCR"
                Key="CLSID\$(var.ShellExtId)\InprocServer32"
                Name="ThreadingModel"
@@ -207,10 +210,10 @@
           <?endif ?>
 
           <Component Id="ShellExt" Guid="$(var.CompShellExt)" DiskId="1" Win64="$(var.Is64)">
-            <File Id="_7zip.dll" Name="7-zip.dll" />
+            <File Id="_7zip.dll" Name="Pawzip.Shell.dll" />
             <Registry Id="shellReg0" Action="write" Type="string" Root="HKCR"
                Key="CLSID\$(var.ShellExtId)\InprocServer32"
-               Value="[INSTALLDIR]7-zip.dll" />
+               Value="[INSTALLDIR]Pawzip.Shell.dll" />
             <Registry Id="shellReg1" Action="write" Type="string" Root="HKCR"
                Key="CLSID\$(var.ShellExtId)\InprocServer32"
                Name="ThreadingModel"
@@ -218,7 +221,7 @@
           </Component>
 
           <Component Id="Gui" Guid="$(var.CompGui)" DiskId="1" Win64="$(var.Is64)">
-            <File Id="_7zG.exe" Name="7zG.exe" />
+            <File Id="_Pawzip.GUI.exe" Name="Pawzip.GUI.exe" />
           </Component>
 
           <Component Id="Formats" Guid="$(var.CompFormats)" DiskId="1" Win64="$(var.Is64)">
@@ -226,7 +229,7 @@
           </Component>
 
           <Component Id="CmdLine" Guid="$(var.CompCmdLine)" DiskId="1" Win64="$(var.Is64)">
-            <File Id="_7z.exe" Name="7z.exe" />
+            <File Id="_Pawzip.CLI.exe" Name="Pawzip.CLI.exe" />
           </Component>
 
           <Component Id="GuiSfx" Guid="$(var.CompGuiSfx)" DiskId="1" Win64="$(var.Is64)">
@@ -247,7 +250,7 @@
 
           <Component Id="Help" Guid="$(var.CompHelp)">
             <File Id="_7zip.chm" Name="7-zip.chm" DiskId="1" >
-              <Shortcut Id="startmenuHelpShortcut" Directory="PMenu" Name="7zipHelp" LongName="7-Zip Help" />
+              <Shortcut Id="startmenuHelpShortcut" Directory="PMenu" Name="PawHelp" LongName="Pawzip Help" />
             </File>
           </Component>
 
@@ -354,11 +357,11 @@
       </Directory>
 
       <Directory Id="ProgramMenuFolder" Name="PMenu" LongName="Programs">
-        <Directory Id="PMenu" Name="7zip" LongName="7-Zip" />
+        <Directory Id="PMenu" Name="Pawzip" />
       </Directory>
     </Directory>
 
-    <Feature Id="Complete" Title="7-Zip" Description="The complete package."
+    <Feature Id="Complete" Title="Pawzip" Description="The complete package."
          Display="expand" Level="1" ConfigurableDirectory="INSTALLDIR"
          Absent="disallow" AllowAdvertise="no" >
       <Feature Id="Program" Title="Program files" Description="Program files." Level="1"

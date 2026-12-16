@@ -213,6 +213,17 @@ public:
 
   void SetNearestSelectComboBox(NWindows::NControl::CComboBox &comboBox, UInt32 value);
 
+  #if defined(PAWZIP_GUI) && !defined(UNDER_CE)
+  bool _simpleView = false;
+  int _detailedClientHeight = 0;
+  CRecordVector<RECT> _detailedCreationPositions;
+  void InitCreationView(bool chinese);
+  void SetCreationView(bool simple);
+  int FindPresetFormat(unsigned preset);
+  void ApplyPreset(unsigned preset);
+  void RefreshCreationPresets();
+  void ChoosePreset(HWND button);
+  #endif
   void SetLevel2();
   void SetLevel()
   {

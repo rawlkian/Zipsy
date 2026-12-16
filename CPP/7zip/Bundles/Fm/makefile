@@ -1,4 +1,8 @@
+!IFDEF UNDER_CE
 PROG = 7zFM.exe
+!ELSE
+PROG = Originium.exe
+!ENDIF
 
 !include "../Format7zF/Arc.mak"
 

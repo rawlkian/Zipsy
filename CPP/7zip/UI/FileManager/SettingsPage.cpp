@@ -1,6 +1,7 @@
 // SettingsPage.cpp
 
 #include "StdAfx.h"
+#include "../Common/ProductName.h"
 
 #include <CommCtrl.h>
 
@@ -9,6 +10,7 @@
 #include "../../../Common/StringToInt.h"
 
 #ifndef UNDER_CE
+#include "../../../Windows/Control/ComboBox.h"
 #include "../../../Windows/ErrorMsg.h"
 #include "../../../Windows/MemoryLock.h"
 #include "../../../Windows/System.h"
@@ -23,6 +25,8 @@
 #include "RegistryUtils.h"
 #include "SettingsPage.h"
 #include "SettingsPageRes.h"
+#include "ViewSettings.h"
+#include "resource.h"
 
 using namespace NWindows;
 
@@ -114,6 +118,8 @@ int CSettingsPage::AddMemComboItem(UInt64 size, UInt64 percents, bool isDefault)
 bool CSettingsPage::OnInit()
 {
   _initMode = true;
+  _openActionChanged = false;
+  _creationViewChanged = false;
   _wasChanged = false;
   _largePages_wasChanged = false;
   _memx_wasChanged = false;
@@ -126,6 +132,24 @@ bool CSettingsPage::OnInit()
 #ifdef Z7_LANG
   LangSetDlgItems(*this, kLangIDs, Z7_ARRAY_SIZE(kLangIDs));
 #endif
+
+  #ifndef UNDER_CE
+  const unsigned openAction = GetPawzipOpenAction();
+  CheckButton(IDX_SETTINGS_AUTO_COMPACT, openAction == IDM_OPEN_COMPACT);
+  CheckButton(IDX_SETTINGS_AUTO_EXTRACT, openAction == IDM_OPEN_EXTRACT);
+  const bool chinese = g_LangID.IsPrefixedBy(L"zh-");
+  NControl::CComboBox creationView;
+  creationView.Attach(GetItem(IDC_SETTINGS_CREATION_VIEW));
+  creationView.AddString(chinese ? L"简洁模式" : L"Simple");
+  creationView.AddString(chinese ? L"详细模式" : L"Detailed");
+  creationView.SetCurSel(NCompression::ReadDetailedCreationView() ? 1 : 0);
+  if (chinese)
+  {
+    SetItemText(IDT_SETTINGS_CREATION_VIEW, L"创建压缩包的默认界面");
+    SetItemText(IDX_SETTINGS_AUTO_COMPACT, L"打开压缩包时自动启用速览模式");
+    SetItemText(IDX_SETTINGS_AUTO_EXTRACT, L"打开压缩包时直接解压");
+  }
+  #endif
 
   CFmSettings st;
   st.Load();
@@ -364,7 +388,7 @@ LONG CSettingsPage::OnApply()
         s.Add_LF();
         s += "Are you sure you want set that unsafe value for memory usage?";
         
-        int res = MessageBoxW(*this, s, L"7-Zip", MB_YESNOCANCEL | MB_ICONQUESTION);
+        int res = MessageBoxW(*this, s, Z7_UI_PRODUCT_NAME_W, MB_YESNOCANCEL | MB_ICONQUESTION);
         if (res != IDYES)
           needSave = false;
       }
@@ -380,6 +404,25 @@ LONG CSettingsPage::OnApply()
   }
   */
     
+  #ifndef UNDER_CE
+  if (_openActionChanged)
+  {
+    const unsigned action = IsButtonCheckedBool(IDX_SETTINGS_AUTO_COMPACT) ? IDM_OPEN_COMPACT
+        : IsButtonCheckedBool(IDX_SETTINGS_AUTO_EXTRACT) ? IDM_OPEN_EXTRACT : IDM_OPEN_WORKSPACE;
+    if (!SetPawzipOpenAction(action))
+      return PSNRET_INVALID_NOCHANGEPAGE;
+    _openActionChanged = false;
+  }
+  if (_creationViewChanged)
+  {
+    NControl::CComboBox creationView;
+    creationView.Attach(GetItem(IDC_SETTINGS_CREATION_VIEW));
+    if (!NCompression::SaveDetailedCreationView(creationView.GetCurSel() == 1))
+      return PSNRET_INVALID_NOCHANGEPAGE;
+    _creationViewChanged = false;
+  }
+  #endif
+
   return PSNRET_NOERROR;
 }
 
@@ -392,6 +435,14 @@ bool CSettingsPage::OnCommand(unsigned code, unsigned itemID, LPARAM param)
 {
   if (!_initMode)
   {
+    #ifndef UNDER_CE
+    if (code == CBN_SELCHANGE && itemID == IDC_SETTINGS_CREATION_VIEW)
+    {
+      _creationViewChanged = true;
+      Changed();
+      return true;
+    }
+    #endif
     if (code == EN_CHANGE && itemID == IDE_SETTINGS_MEM_SPIN_EDIT)
     {
       _memx_wasChanged = true;
@@ -419,6 +470,14 @@ bool CSettingsPage::OnButtonClicked(unsigned buttonID, HWND buttonHWND)
 {
   switch (buttonID)
   {
+    #ifndef UNDER_CE
+    case IDX_SETTINGS_AUTO_COMPACT:
+    case IDX_SETTINGS_AUTO_EXTRACT:
+      if (IsButtonCheckedBool(buttonID))
+        CheckButton(buttonID == IDX_SETTINGS_AUTO_COMPACT ? IDX_SETTINGS_AUTO_EXTRACT : IDX_SETTINGS_AUTO_COMPACT, false);
+      _openActionChanged = true;
+      break;
+    #endif
     case IDX_SETTINGS_SINGLE_CLICK:
     /*
       EnableSubItems();

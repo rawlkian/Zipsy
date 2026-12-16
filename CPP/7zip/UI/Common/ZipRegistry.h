@@ -50,6 +50,9 @@ namespace NExtract
 
 namespace NCompression
 {
+  bool ReadDetailedCreationView();
+  bool SaveDetailedCreationView(bool detailed);
+
   struct CMemUse
   {
     // UString Str;

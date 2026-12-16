@@ -39,18 +39,19 @@
 #include "../FileManager/IFolder.h"
 
 #include "ContextMenu.h"
+#include "RegistryContextMenu.h"
+#include "ShellIdentity.h"
 
-static LPCTSTR const k_ShellExtName = TEXT("7-Zip Shell Extension");
+#ifdef UNDER_CE
+static LPCTSTR const k_ShellExtName = TEXT(Z7_UI_PRODUCT_NAME) TEXT(" Shell Extension");
 static LPCTSTR const k_Approved = TEXT("Software\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Approved");
+static LPCTSTR const k_Clsid = TEXT(Z7_SHELL_CLSID);
+#endif
 
-// {23170F69-40C1-278A-1000-000100020000}
-static LPCTSTR const k_Clsid = TEXT("{23170F69-40C1-278A-1000-000100020000}");
-
-Z7_DEFINE_GUID(CLSID_CZipContextMenu,
-    k_7zip_GUID_Data1,
-    k_7zip_GUID_Data2,
-    k_7zip_GUID_Data3_Common,
-    0x10, 0x00, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00);
+// Expand the shared GUID components before passing them to Z7_DEFINE_GUID.
+#define DEFINE_CONTEXT_MENU_GUID(...) Z7_DEFINE_GUID(CLSID_CZipContextMenu, __VA_ARGS__)
+DEFINE_CONTEXT_MENU_GUID(Z7_SHELL_GUID_PARTS);
+#undef DEFINE_CONTEXT_MENU_GUID
 
 using namespace NWindows;
 
@@ -198,6 +199,7 @@ STDAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, LPVOID* ppv)
 }
 
 
+#ifdef UNDER_CE
 static BOOL RegisterServer()
 {
   ODS("RegisterServer\r\n");
@@ -266,3 +268,24 @@ STDAPI DllUnregisterServer(void)
 {
   return UnregisterServer() ? S_OK: SELFREG_E_CLASS;
 }
+
+#else
+static HRESULT SetShellRegistration(bool enabled)
+{
+  FString path;
+  if (!NDLL::MyGetModuleFileName(path))
+    return SELFREG_E_CLASS;
+  const LONG res = SetContextMenuHandler(enabled, fs2us(path), 0);
+  return HRESULT_FROM_WIN32(res);
+}
+
+STDAPI DllRegisterServer(void)
+{
+  return SetShellRegistration(true);
+}
+
+STDAPI DllUnregisterServer(void)
+{
+  return SetShellRegistration(false);
+}
+#endif

@@ -52,6 +52,10 @@ class CExtractDialog: public NWindows::NControl::CModalDialog
   #endif
   
   void OnButtonSetPath();
+  #if defined(PAWZIP_GUI) && !defined(UNDER_CE) && !defined(Z7_SFX)
+  UString _smartDefaultBase;
+  void UpdateSmartControls();
+  #endif
 
   void CheckButton_TwoBools(UINT id, const CBoolPair &b1, const CBoolPair &b2);
   void GetButton_Bools(UINT id, CBoolPair &b1, CBoolPair &b2);
@@ -79,6 +83,7 @@ public:
   #ifndef Z7_SFX
   UString Password;
   #endif
+  bool SmartExtract = false;
   bool PathMode_Force;
   bool OverwriteMode_Force;
   NExtract::NPathMode::EEnum PathMode;
