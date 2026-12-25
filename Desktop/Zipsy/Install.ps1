@@ -30,6 +30,19 @@ $classes = "$RegistryPrefix\Classes"
 $appPath = "$RegistryPrefix\Microsoft\Windows\CurrentVersion\App Paths\Zipsy.exe"
 $appExe = Join-Path $destination 'Zipsy.exe'
 $shellDll = Join-Path $destination 'Zipsy.Shell.dll'
+$startMenuShortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Zipsy.lnk'
+$identityName = 'Zipsy.ArchiveManager'
+$identityPackage = Join-Path $source 'Zipsy.Identity.msix'
+$identityCertificate = Join-Path $source 'Zipsy.Identity.cer'
+$identityThumbprint = $null
+$isElevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+    [Security.Principal.WindowsBuiltInRole]::Administrator)
+if ([Environment]::OSVersion.Version.Build -ge 22621 -and
+    (Test-Path -LiteralPath $identityCertificate -PathType Leaf)) {
+    try {
+        $identityThumbprint = (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($identityCertificate)).Thumbprint
+    } catch { }
+}
 $command = '"' + $appExe + '" "%1"'
 $entries = [Collections.Generic.List[object]]::new()
 function Add-Entry([string]$key, [string]$name, [string]$value) {
@@ -76,7 +89,7 @@ $uninstallScript = Join-Path $destination 'Uninstall.ps1'
 $windowsPowerShell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $uninstallCommand = '"' + $windowsPowerShell + '" -NoProfile -ExecutionPolicy Bypass -File "' + $uninstallScript + '"'
 Add-Entry $uninstallKey 'DisplayName' 'Zipsy'
-Add-Entry $uninstallKey 'DisplayVersion' '26.12'
+Add-Entry $uninstallKey 'DisplayVersion' '26.12.1'
 Add-Entry $uninstallKey 'Publisher' 'Zipsy'
 Add-Entry $uninstallKey 'DisplayIcon' $appExe
 Add-Entry $uninstallKey 'InstallLocation' $destination
@@ -85,7 +98,8 @@ Add-Entry $uninstallKey 'QuietUninstallString' $uninstallCommand
 
 if ($Plan) {
     [pscustomobject]@{ Source = $source; Destination = $destination; RegistryValues = $entries.Count;
-        Associations = $extensions; ExplorerHandler = $shellDll } | ConvertTo-Json -Depth 4
+        Associations = $extensions; ExplorerHandler = $shellDll;
+        StartMenuShortcut = $startMenuShortcut; Windows11Menu = (Test-Path -LiteralPath $identityPackage -PathType Leaf) } | ConvertTo-Json -Depth 4
     return
 }
 
@@ -120,11 +134,66 @@ function Restore-Entries($snapshots) {
     }
 }
 
+function Save-StartMenuShortcut {
+    $programs = [Environment]::GetFolderPath('Programs')
+    if ([string]::IsNullOrWhiteSpace($programs)) { throw '无法定位当前用户的开始菜单目录。' }
+    New-Item -ItemType Directory -Path $programs -Force | Out-Null
+    $shell = New-Object -ComObject WScript.Shell
+    try {
+        $shortcut = $shell.CreateShortcut($startMenuShortcut)
+        $shortcut.TargetPath = $appExe
+        $shortcut.WorkingDirectory = $destination
+        $shortcut.IconLocation = $appExe + ',0'
+        $shortcut.Description = 'Zipsy 压缩包管理器'
+        $shortcut.Save()
+    } finally {
+        [Runtime.InteropServices.Marshal]::ReleaseComObject($shell) | Out-Null
+    }
+}
+function Register-Windows11Menu {
+    if ([Environment]::OSVersion.Version.Build -lt 22621) {
+        Write-Output 'Windows 11 新右键菜单需要 22H2 或更高版本，已跳过。'
+        return
+    }
+    if (!(Test-Path -LiteralPath $identityPackage -PathType Leaf) -or
+        !(Test-Path -LiteralPath $identityCertificate -PathType Leaf) -or !$identityThumbprint) {
+        Write-Output '当前安装包未携带 Windows 11 菜单身份包，已跳过新右键菜单注册。'
+        return
+    }
+    if (!$isElevated) {
+        Write-Warning 'Windows 11 新右键菜单需要管理员权限导入签名证书，已跳过；经典右键菜单仍可使用。'
+        return
+    }
+    try {
+        $trustedPath = 'Cert:\LocalMachine\TrustedPeople\' + $identityThumbprint
+        if (!(Test-Path -LiteralPath $trustedPath)) {
+            & certutil.exe -addstore -f TrustedPeople $identityCertificate | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "导入身份证书失败（$LASTEXITCODE）" }
+            $script:certificateAdded = $true
+        }
+        $existing = @(Get-AppxPackage -Name $identityName -ErrorAction SilentlyContinue)
+        foreach ($package in $existing) { $package | Remove-AppxPackage -ErrorAction Stop }
+        Add-AppxPackage -Path $identityPackage -ExternalLocation $destination -ErrorAction Stop
+        $script:packageInstalled = $true
+        if ($previousThumbprint -and $previousThumbprint -ne $identityThumbprint) {
+            try { & certutil.exe -delstore TrustedPeople $previousThumbprint | Out-Null } catch { }
+        }
+        Write-Output 'Windows 11 新右键菜单已注册。'
+    } catch {
+        if ($script:certificateAdded -and $identityThumbprint) {
+            try { & certutil.exe -delstore TrustedPeople $identityThumbprint | Out-Null } catch { }
+            $script:certificateAdded = $false
+        }
+        Write-Warning ('Windows 11 新右键菜单注册失败，经典右键菜单仍可使用：' + $_.Exception.Message)
+    }
+}
+
 $previousState = Join-Path $destination 'install-state.json'
 $saved = if (Test-Path -LiteralPath $previousState) { Get-Content -LiteralPath $previousState -Raw | ConvertFrom-Json } else { $null }
 if ($saved -and ($saved.Destination -ne $destination -or $saved.RegistryPrefix -ne $RegistryPrefix)) {
     throw '已有安装记录与目标位置或注册表前缀不一致。'
 }
+$previousThumbprint = if ($saved -and $saved.IdentityThumbprint) { [string]$saved.IdentityThumbprint } else { $null }
 $rollback = @($entries | ForEach-Object {
     $before = Read-Entry $_.Key $_.Name
     [pscustomobject]@{ Key = $_.Key; Name = $_.Name; Exists = $before.Exists; Value = $before.Value; Kind = $before.Kind }
@@ -135,6 +204,7 @@ $createdKeys = if ($saved) { @($saved.CreatedKeys) } else {
 }
 $state = [pscustomobject]@{ Destination = $destination; RegistryPrefix = $RegistryPrefix;
     Original = $original; CreatedKeys = $createdKeys;
+    Shortcut = $startMenuShortcut; IdentityName = $identityName; IdentityThumbprint = $identityThumbprint;
     Installed = @($entries | ForEach-Object { [pscustomobject]@{ Key = $_.Key; Name = $_.Name; Value = $_.Value } }) }
 
 $parent = Split-Path -Parent $destination
@@ -144,6 +214,13 @@ $backup = $destination + '.backup-' + [Guid]::NewGuid().ToString('N')
 New-Item -ItemType Directory -Path $stage | Out-Null
 $movedPrevious = $false
 $movedNew = $false
+$shortcutCreated = $false
+$packageInstalled = $false
+$certificateAdded = $false
+$previousShortcut = $null
+if (Test-Path -LiteralPath $startMenuShortcut -PathType Leaf) {
+    $previousShortcut = [IO.File]::ReadAllBytes($startMenuShortcut)
+}
 try {
     Get-ChildItem -LiteralPath $source -Force | ForEach-Object {
         Copy-Item -LiteralPath $_.FullName -Destination $stage -Recurse -Force
@@ -157,15 +234,31 @@ try {
     $movedNew = $true
     try {
         foreach ($item in $entries) { Write-Entry $item.Key $item.Name $item.Value 'String' }
+        Save-StartMenuShortcut
+        $shortcutCreated = $true
     } catch {
         Restore-Entries $rollback
         throw
     }
+    Register-Windows11Menu
     if ($movedPrevious) {
         Write-Output "安装完成。旧文件备份：$backup"
     } else { Write-Output "安装完成：$destination" }
+    Write-Output '已创建开始菜单快捷方式 Zipsy。'
     Write-Output '文件类型已加入“打开方式”和默认应用列表；系统默认应用仍由 Windows 设置选择。'
 } catch {
+    if ($packageInstalled) {
+        try { @(Get-AppxPackage -Name $identityName -ErrorAction SilentlyContinue) | ForEach-Object { $_ | Remove-AppxPackage -ErrorAction SilentlyContinue } } catch { }
+    }
+    if ($certificateAdded -and $identityThumbprint) {
+        try { & certutil.exe -delstore TrustedPeople $identityThumbprint | Out-Null } catch { }
+    }
+    if ($shortcutCreated) {
+        try {
+            if ($null -ne $previousShortcut) { [IO.File]::WriteAllBytes($startMenuShortcut, $previousShortcut) }
+            elseif (Test-Path -LiteralPath $startMenuShortcut -PathType Leaf) { Remove-Item -LiteralPath $startMenuShortcut -Force }
+        } catch { }
+    }
     if ($movedNew -and (Test-Path -LiteralPath $destination)) {
         Remove-Item -LiteralPath $destination -Recurse -Force
     }

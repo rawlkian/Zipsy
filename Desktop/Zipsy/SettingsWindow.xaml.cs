@@ -27,7 +27,25 @@ public partial class SettingsWindow : Window
         ShowHiddenFiles.IsChecked = Preferences.ShowHiddenFiles;
         DenseRows.IsChecked = Preferences.DenseRows;
         WorkDirectory.Text = Preferences.WorkDirectory;
+        (bool menuEnabled, uint menuFlags) = ContextMenuIntegration.Read();
+        ContextMenuEnabled.IsChecked = menuEnabled;
+        MenuOpen.IsChecked = (menuFlags & ContextMenuIntegration.Open) != 0;
+        MenuExtract.IsChecked = (menuFlags & ContextMenuIntegration.Extract) != 0;
+        MenuExtractHere.IsChecked = (menuFlags & ContextMenuIntegration.ExtractHere) != 0;
+        MenuExtractSmart.IsChecked = (menuFlags & ContextMenuIntegration.ExtractSmart) != 0;
+        MenuExtractTo.IsChecked = (menuFlags & ContextMenuIntegration.ExtractTo) != 0;
+        MenuTest.IsChecked = (menuFlags & ContextMenuIntegration.Test) != 0;
+        MenuCompress.IsChecked = (menuFlags & ContextMenuIntegration.Compress) != 0;
+        MenuCompressTo7z.IsChecked = (menuFlags & ContextMenuIntegration.CompressTo7z) != 0;
+        MenuCompressToZip.IsChecked = (menuFlags & ContextMenuIntegration.CompressToZip) != 0;
+        MenuCrc.IsChecked = (menuFlags & ContextMenuIntegration.Crc) != 0;
+        ContextMenuItemPanel.IsEnabled = menuEnabled;
         UpdateSystemSummary();
+    }
+
+    private void ContextMenuMasterChanged(object sender, RoutedEventArgs e)
+    {
+        if (ContextMenuItemPanel != null) ContextMenuItemPanel.IsEnabled = ContextMenuEnabled.IsChecked == true;
     }
 
     private static void SelectByTag(ComboBox box, string value)
@@ -51,8 +69,10 @@ public partial class SettingsWindow : Window
         AssociationSummary.Text = string.Join("    ", status);
         using RegistryKey? handler = Registry.CurrentUser.OpenSubKey(
             @"Software\Classes\*\shellex\ContextMenuHandlers\Zipsy");
-        IntegrationSummary.Text = handler == null ? "当前用户未注册 Zipsy 右键菜单。" :
-            "当前用户已注册 Zipsy 右键菜单。";
+        string classic = handler == null ? "经典右键菜单未注册" : "经典右键菜单已注册";
+        string modern = ContextMenuIntegration.Windows11PackageRegistered() ? "Windows 11 新右键菜单已注册" : "Windows 11 新右键菜单未注册";
+        IntegrationSummary.Text = $"{classic}；{modern}。" +
+            (ContextMenuIntegration.IsEnabled() ? "" : "当前已在“右键菜单”页关闭显示。");
     }
 
     private void BrowseWorkDirectoryClick(object sender, RoutedEventArgs e)
@@ -97,6 +117,18 @@ public partial class SettingsWindow : Window
             (string)((ComboBoxItem)DefaultView.SelectedItem).Tag == "Icons",
             work,
             int.Parse((string)((ComboBoxItem)ZoneMode.SelectedItem).Tag));
+        uint menuFlags = ContextMenuIntegration.HasExtractSmartPreference;
+        if (MenuOpen.IsChecked == true) menuFlags |= ContextMenuIntegration.Open | ContextMenuIntegration.OpenAs;
+        if (MenuExtract.IsChecked == true) menuFlags |= ContextMenuIntegration.Extract;
+        if (MenuExtractHere.IsChecked == true) menuFlags |= ContextMenuIntegration.ExtractHere;
+        if (MenuExtractSmart.IsChecked == true) menuFlags |= ContextMenuIntegration.ExtractSmart;
+        if (MenuExtractTo.IsChecked == true) menuFlags |= ContextMenuIntegration.ExtractTo;
+        if (MenuTest.IsChecked == true) menuFlags |= ContextMenuIntegration.Test;
+        if (MenuCompress.IsChecked == true) menuFlags |= ContextMenuIntegration.Compress;
+        if (MenuCompressTo7z.IsChecked == true) menuFlags |= ContextMenuIntegration.CompressTo7z;
+        if (MenuCompressToZip.IsChecked == true) menuFlags |= ContextMenuIntegration.CompressToZip;
+        if (MenuCrc.IsChecked == true) menuFlags |= ContextMenuIntegration.Crc | ContextMenuIntegration.CrcCascaded;
+        ContextMenuIntegration.Save(ContextMenuEnabled.IsChecked == true, menuFlags);
         DialogResult = true;
     }
 }

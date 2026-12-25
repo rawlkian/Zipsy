@@ -14,8 +14,51 @@ if ($destination -eq [IO.Path]::GetPathRoot($destination) -or
 }
 if ($Plan) {
     [pscustomobject]@{ Destination = $destination; RegistryValues = @($state.Original).Count;
-        RegistryPrefix = $state.RegistryPrefix } | ConvertTo-Json
+        RegistryPrefix = $state.RegistryPrefix; StartMenuShortcut = (Join-Path ([Environment]::GetFolderPath('Programs')) 'Zipsy.lnk');
+        Windows11MenuPackage = 'Zipsy.ArchiveManager' } | ConvertTo-Json
     return
+}
+
+$identityName = if ($state.IdentityName) { [string]$state.IdentityName } else { 'Zipsy.ArchiveManager' }
+try {
+    $packages = @(Get-AppxPackage -Name $identityName -ErrorAction SilentlyContinue)
+    foreach ($package in $packages) { $package | Remove-AppxPackage -ErrorAction Stop }
+} catch {
+    Write-Warning ('无法移除 Windows 11 右键菜单身份包：' + $_.Exception.Message)
+}
+$identityThumbprint = if ($state.IdentityThumbprint) { [string]$state.IdentityThumbprint } else { $null }
+if ($identityThumbprint) {
+    $trustedPath = 'Cert:\LocalMachine\TrustedPeople\' + $identityThumbprint
+    if (Test-Path -LiteralPath $trustedPath) {
+        try {
+            $elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+                [Security.Principal.WindowsBuiltInRole]::Administrator)
+            if ($elevated) {
+                & certutil.exe -delstore TrustedPeople $identityThumbprint | Out-Null
+                if ($LASTEXITCODE -ne 0) { throw "certutil 退出码 $LASTEXITCODE" }
+            } else {
+                $windowsPowerShell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+                $removalArgument = "& certutil.exe -delstore TrustedPeople $identityThumbprint"
+                $removal = Start-Process -FilePath $windowsPowerShell -Verb RunAs -WindowStyle Hidden -PassThru -Wait `
+                    -ArgumentList @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', $removalArgument)
+                if ($removal.ExitCode -ne 0) { throw "certutil 退出码 $($removal.ExitCode)" }
+            }
+        } catch {
+            Write-Warning ('无法移除 Windows 11 右键菜单签名证书：' + $_.Exception.Message)
+        }
+    }
+}
+$shortcutPath = Join-Path ([Environment]::GetFolderPath('Programs')) 'Zipsy.lnk'
+if (Test-Path -LiteralPath $shortcutPath -PathType Leaf) {
+    try {
+        $shell = New-Object -ComObject WScript.Shell
+        try { $target = $shell.CreateShortcut($shortcutPath).TargetPath }
+        finally { [Runtime.InteropServices.Marshal]::ReleaseComObject($shell) | Out-Null }
+        if ($target -and [string]::Equals([IO.Path]::GetFullPath($target),
+                [IO.Path]::GetFullPath((Join-Path $destination 'Zipsy.exe')), [StringComparison]::OrdinalIgnoreCase)) {
+            Remove-Item -LiteralPath $shortcutPath -Force
+        }
+    } catch { }
 }
 
 $root = [Microsoft.Win32.Registry]::CurrentUser

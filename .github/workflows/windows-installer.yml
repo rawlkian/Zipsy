@@ -57,11 +57,47 @@ jobs:
         run: |
           $payload = "$env:RUNNER_TEMP\zipsy-payload"
           ./Desktop/Zipsy/Publish.ps1 -NativeDirectory "$env:RUNNER_TEMP\zipsy-native" -OutputDirectory $payload -SelfContained
+
+          $sdkBin = "${env:ProgramFiles(x86)}\Windows Kits\10\bin"
+          $makeappx = Get-ChildItem -LiteralPath $sdkBin -Recurse -Filter makeappx.exe |
+            Where-Object { $_.FullName -match '\\x64\\' } | Sort-Object FullName -Descending | Select-Object -First 1
+          $signtool = Get-ChildItem -LiteralPath $sdkBin -Recurse -Filter signtool.exe |
+            Where-Object { $_.FullName -match '\\x64\\' } | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$makeappx -or !$signtool) { throw 'Windows SDK packaging tools were not found.' }
+          $identityStage = "$env:RUNNER_TEMP\zipsy-identity"
+          if (Test-Path -LiteralPath $identityStage) { Remove-Item -LiteralPath $identityStage -Recurse -Force }
+          New-Item -ItemType Directory -Path $identityStage | Out-Null
+          Copy-Item -LiteralPath Desktop/Zipsy/AppxManifest.xml -Destination $identityStage
+          Copy-Item -LiteralPath Desktop/Zipsy/PackageAssets -Destination $identityStage -Recurse
+          & $makeappx.FullName pack /o /nv /d $identityStage /p "$payload\Zipsy.Identity.msix"
+          if ($LASTEXITCODE -ne 0) { throw 'Sparse package creation failed.' }
+          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Zipsy' `
+            -FriendlyName 'Zipsy Package Signing' -CertStoreLocation Cert:\CurrentUser\My `
+            -KeyExportPolicy Exportable -NotAfter (Get-Date).AddYears(5)
+          $pfx = "$env:RUNNER_TEMP\zipsy-identity.pfx"
+          $plainPassword = [Guid]::NewGuid().ToString('N')
+          $password = ConvertTo-SecureString -String $plainPassword -AsPlainText -Force
+          Export-PfxCertificate -Cert $cert -FilePath $pfx -Password $password | Out-Null
+          Export-Certificate -Cert $cert -FilePath "$payload\Zipsy.Identity.cer" -Type CERT | Out-Null
+          & $signtool.FullName sign /fd SHA256 /f $pfx /p $plainPassword "$payload\Zipsy.Identity.msix"
+          if ($LASTEXITCODE -ne 0) { throw 'Sparse package signing failed.' }
+
           $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (!(Test-Path -LiteralPath $compiler)) {
-            choco install innosetup --yes --no-progress
+          choco upgrade innosetup --yes --no-progress
+          $requiresCompiler = $true
+          if (Test-Path -LiteralPath $compiler) {
+            try {
+              $compilerVersion = [Version](Get-Item -LiteralPath $compiler).VersionInfo.ProductVersion
+              $requiresCompiler = $compilerVersion -lt [Version]'6.5'
+            } catch { $requiresCompiler = $true }
+          }
+          if ($requiresCompiler) {
+            choco install innosetup --yes --no-progress --force
             if ($LASTEXITCODE -ne 0) { throw 'Could not install Inno Setup.' }
           }
+          if (!(Test-Path -LiteralPath $compiler)) { throw 'Inno Setup compiler was not found.' }
+          Copy-Item -LiteralPath Desktop/Zipsy/ChineseSimplified.isl `
+            -Destination (Join-Path (Split-Path -Parent $compiler) 'Languages') -Force
           & $compiler "/DPayloadDir=$payload" "/O$env:RUNNER_TEMP\zipsy-release" Desktop/Zipsy/Setup.iss
           if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
       - name: Smoke-test installation and archive round trip
@@ -75,6 +111,10 @@ jobs:
           $runtime = Get-Content -LiteralPath "$app\Zipsy.runtimeconfig.json" -Raw | ConvertFrom-Json
           if (!$runtime.runtimeOptions.includedFrameworks -or !(Test-Path -LiteralPath "$app\Zipsy.exe")) {
             throw 'Installed desktop app is missing its self-contained runtime.'
+          }
+          $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Zipsy.lnk'
+          if (!(Test-Path -LiteralPath $shortcut -PathType Leaf)) {
+            throw 'Start Menu shortcut was not created.'
           }
           $test = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\zipsy-smoke"
           Push-Location $test.FullName

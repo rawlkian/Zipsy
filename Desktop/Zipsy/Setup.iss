@@ -1,21 +1,24 @@
 [Setup]
 AppName=Zipsy
-AppVersion=26.12
+AppVersion=26.12.1
 AppPublisher=Zipsy
 DefaultDirName={localappdata}\Programs\Zipsy
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 CreateAppDir=no
 Uninstallable=no
-PrivilegesRequired=lowest
+PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.19041
 SetupIconFile=..\..\CPP\7zip\UI\FileManager\Zipsy.ico
-OutputBaseFilename=Zipsy-26.12-Windows-x64-Setup
+OutputBaseFilename=Zipsy-26.12.1-Windows-x64-Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+
+[Languages]
+Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 
 [Files]
 Source: "{#PayloadDir}\*"; DestDir: "{tmp}\Zipsy"; Flags: recursesubdirs createallsubdirs deleteafterinstall

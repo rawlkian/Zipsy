@@ -557,6 +557,7 @@ void CInfo::Load()
 
 static LPCTSTR const kCascadedMenu = TEXT("CascadedMenu");
 static LPCTSTR const kContextMenu = TEXT("ContextMenu");
+static LPCTSTR const kContextMenuEnabled = TEXT("ContextMenuEnabled");
 static LPCTSTR const kMenuIcons = TEXT("MenuIcons");
 static LPCTSTR const kElimDup = TEXT("ElimDupExtract");
 static LPCTSTR const kWriteZoneId = TEXT("WriteZoneIdExtract");
@@ -589,15 +590,14 @@ void CContextMenuInfo::Load()
   ElimDup.Def = false;
 
   WriteZone = (UInt32)(Int32)-1;
+  Enabled = true;
 
   /* we can disable email items by default,
      because email code doesn't work in some systems */
   Flags = (UInt32)(Int32)-1
-      /*
       & ~NContextMenuFlags::kCompressEmail
       & ~NContextMenuFlags::kCompressTo7zEmail
       & ~NContextMenuFlags::kCompressToZipEmail
-      */
       ;
   Flags_Def = false;
   
@@ -612,6 +612,7 @@ void CContextMenuInfo::Load()
   Key_Get_BoolPair(key, kMenuIcons, MenuIcons);
 
   Key_Get_UInt32(key, kWriteZoneId, WriteZone);
+  key.GetValue_bool_IfOk(kContextMenuEnabled, Enabled);
 
   Flags_Def = (key.GetValue_UInt32_IfOk(kContextMenu, Flags) == ERROR_SUCCESS);
   if ((Flags & NContextMenuFlags::kHasExtractSmartPreference) == 0)

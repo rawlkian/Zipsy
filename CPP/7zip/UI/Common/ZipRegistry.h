@@ -197,6 +197,7 @@ struct CContextMenuInfo
   CBoolPair ElimDup;
   
   bool Flags_Def;
+  bool Enabled;
   UInt32 Flags;
   UInt32 WriteZone;
 

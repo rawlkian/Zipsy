@@ -24,6 +24,13 @@ namespace NContextMenuFlags
 
   const UInt32 kCRC_Cascaded = (UInt32)1 << 30;
   const UInt32 kCRC = (UInt32)1 << 31;
+
+  const UInt32 kCommandMask =
+      kExtract | kExtractHere | kExtractTo | kExtractSmart | kTest |
+      kOpen | kOpenAs |
+      kCompress | kCompressTo7z | kCompressEmail | kCompressTo7zEmail |
+      kCompressToZip | kCompressToZipEmail |
+      kCRC_Cascaded | kCRC;
 }
 
 #endif

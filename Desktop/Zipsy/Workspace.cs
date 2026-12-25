@@ -18,6 +18,7 @@ internal sealed class WorkspaceTab(Location initial)
     private readonly List<Location> history = [initial];
     private int position;
     internal Location Location => history[position];
+    internal IEnumerable<string> ArchivePaths => history.Where(item => item.IsArchive).Select(item => item.Path);
     internal bool CanBack => position > 0;
     internal bool CanForward => position < history.Count - 1;
     internal void Append(Location location)

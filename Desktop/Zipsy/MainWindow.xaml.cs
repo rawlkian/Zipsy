@@ -29,6 +29,7 @@ public partial class MainWindow : Window
     private AppPreferences preferences = AppPreferencesStore.Read();
     private readonly List<WorkspaceTab> tabs = [];
     private readonly Dictionary<string, string> passwords = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> nestedArchiveDirectories = new(StringComparer.OrdinalIgnoreCase);
     private readonly CancellationTokenSource lifetime = new();
     private CancellationTokenSource? previewRequest;
     private WorkspaceTab? active;
@@ -129,6 +130,8 @@ public partial class MainWindow : Window
             SaveNavigationHistory();
             SaveDetailColumns();
             foreach (ArchiveUndo undo in archiveUndo.Values) undo.Dispose();
+            foreach (string directory in nestedArchiveDirectories)
+                try { Directory.Delete(directory, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         };
     }
 
@@ -1261,6 +1264,7 @@ public partial class MainWindow : Window
         if (closing != active)
         {
             tabs.Remove(closing);
+            ReleaseNestedArchives();
             RenderTabs();
             UpdateButtons();
             return;
@@ -1271,8 +1275,26 @@ public partial class MainWindow : Window
         {
             await GoAsync(next.Location, false, 0, token, next);
             tabs.Remove(closing);
+            ReleaseNestedArchives();
             RenderTabs();
         });
+    }
+
+    private void ReleaseNestedArchives()
+    {
+        string[] referenced = tabs.SelectMany(tab => tab.ArchivePaths).ToArray();
+        foreach (string directory in nestedArchiveDirectories.ToArray())
+        {
+            string prefix = Path.TrimEndingDirectorySeparator(directory) + Path.DirectorySeparatorChar;
+            if (referenced.Any(path => path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))) continue;
+            try
+            {
+                Directory.Delete(directory, recursive: true);
+                nestedArchiveDirectories.Remove(directory);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
     }
 
     private async void BackClick(object sender, RoutedEventArgs e)
@@ -1359,11 +1381,43 @@ public partial class MainWindow : Window
         }
         else if (current.IsArchive)
         {
+            if (IsArchiveFile(row.Path))
+            {
+                await RunWorkAsync("正在打开嵌套归档…", token => OpenNestedArchiveAsync(current, row, token));
+                return;
+            }
             inspector = true;
             LayoutPanes();
             await ShowPreviewAsync(row);
         }
         else Launch(row.Path);
+    }
+
+    private async Task OpenNestedArchiveAsync(Location current, WorkspaceRow row, CancellationToken token)
+    {
+        DirectoryInfo directory = AppPreferencesStore.CreateTempDirectory("zipsy-nested-");
+        bool registered = false;
+        try
+        {
+            await WithPasswordAsync(current.Path, async password =>
+            {
+                await engine.ExtractAsync(current.Path, directory.FullName, [row.Path], password, token);
+                return true;
+            }, saveAfterExtraction: true);
+            string? extracted = Directory.EnumerateFiles(directory.FullName, "*", SearchOption.AllDirectories)
+                .FirstOrDefault(path => string.Equals(Path.GetFileName(path), row.Name, StringComparison.OrdinalIgnoreCase))
+                ?? Directory.EnumerateFiles(directory.FullName, "*", SearchOption.AllDirectories).FirstOrDefault();
+            if (extracted == null) throw new IOException("未能提取嵌套压缩包：" + row.Name);
+            nestedArchiveDirectories.Add(directory.FullName);
+            registered = true;
+            await OpenPathAsync(extracted, true, token);
+        }
+        catch
+        {
+            if (registered) nestedArchiveDirectories.Remove(directory.FullName);
+            try { directory.Delete(recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            throw;
+        }
     }
 
     private void Launch(string executable, string? argument = null)

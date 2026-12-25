@@ -24,8 +24,8 @@ foreach ($name in 'Zipsy.CLI.exe','Zipsy.GUI.exe','Zipsy.Shell.dll','7z.dll','li
     $source = Join-Path $native $name
     if (Test-Path -LiteralPath $source) { Copy-Item -LiteralPath $source -Destination $output -Recurse -Force }
 }
-foreach ($name in 'Install.ps1', 'Uninstall.ps1') {
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $output -Force
+foreach ($name in 'Install.ps1', 'Uninstall.ps1', 'AppxManifest.xml', 'PackageAssets') {
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $output -Recurse -Force
 }
 $obsolete = Join-Path $output 'Zipsy.Classic.exe'
 if (Test-Path -LiteralPath $obsolete -PathType Leaf) {

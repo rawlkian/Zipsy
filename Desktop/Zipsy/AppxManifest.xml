@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+  xmlns:desktop10="http://schemas.microsoft.com/appx/manifest/desktop/windows10/10"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  IgnorableNamespaces="uap uap10 rescap desktop4 desktop10 com">
+  <Identity Name="Zipsy.ArchiveManager" Publisher="CN=Zipsy" Version="26.12.1.0" ProcessorArchitecture="neutral" />
+  <Properties>
+    <DisplayName>Zipsy</DisplayName>
+    <PublisherDisplayName>Zipsy</PublisherDisplayName>
+    <Logo>PackageAssets\Zipsy150.png</Logo>
+    <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
+  </Properties>
+  <Resources>
+    <Resource Language="zh-cn" />
+  </Resources>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22621.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <rescap:Capability Name="unvirtualizedResources" />
+  </Capabilities>
+  <Applications>
+    <Application Id="Zipsy" Executable="Zipsy.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
+      <uap:VisualElements AppListEntry="none" DisplayName="Zipsy" Description="Zipsy 压缩包管理器"
+                          BackgroundColor="transparent"
+                          Square150x150Logo="PackageAssets\Zipsy150.png"
+                          Square44x44Logo="PackageAssets\Zipsy44.png" />
+      <Extensions>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:SurrogateServer DisplayName="Zipsy Shell Extension">
+              <com:Class Id="B5BA339B-4C3C-4A36-B46A-829F5BC30986" Path="Zipsy.Shell.dll" ThreadingModel="STA" />
+            </com:SurrogateServer>
+          </com:ComServer>
+        </com:Extension>
+        <desktop4:Extension Category="windows.fileExplorerContextMenus">
+          <desktop4:FileExplorerContextMenus>
+            <desktop10:ItemType Type="*">
+              <desktop10:Verb Id="ZipsyFile" Clsid="B5BA339B-4C3C-4A36-B46A-829F5BC30986" />
+            </desktop10:ItemType>
+            <desktop10:ItemType Type="Directory">
+              <desktop10:Verb Id="ZipsyDirectory" Clsid="B5BA339B-4C3C-4A36-B46A-829F5BC30986" />
+            </desktop10:ItemType>
+          </desktop4:FileExplorerContextMenus>
+        </desktop4:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>

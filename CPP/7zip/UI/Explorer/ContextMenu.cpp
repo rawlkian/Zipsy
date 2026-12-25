@@ -634,6 +634,8 @@ Z7_COMWF_B CZipContextMenu::QueryContextMenu(HMENU hMenu, UINT indexMenu,
   ODS("### 40")
   CContextMenuInfo ci;
   ci.Load();
+  if (!ci.Enabled || (ci.Flags & NContextMenuFlags::kCommandMask) == 0)
+    return MAKE_HRESULT_SUCCESS_FAC0(0);
   ODS("### 44")
 
   _elimDup = ci.ElimDup;
@@ -1715,10 +1717,29 @@ Z7_COMWF_B CZipExplorerCommand::GetCanonicalName(GUID *pguidCommandName)
 }
 
 
-Z7_COMWF_B CZipExplorerCommand::GetState(IShellItemArray * /* psiItemArray */, BOOL /* fOkToBeSlow */, EXPCMDSTATE *pCmdState)
+Z7_COMWF_B CZipExplorerCommand::GetState(IShellItemArray *psiItemArray, BOOL /* fOkToBeSlow */, EXPCMDSTATE *pCmdState)
 {
   // COM_TRY_BEGIN
   ODS("- GetState()")
+  if (IsRoot)
+  {
+    CContextMenuInfo ci;
+    ci.Load();
+    if (!ci.Enabled || (ci.Flags & NContextMenuFlags::kCommandMask) == 0)
+    {
+      *pCmdState = ECS_HIDDEN;
+      return S_OK;
+    }
+    if (psiItemArray)
+    {
+      LoadItems(psiItemArray);
+      if (SubCommands.IsEmpty())
+      {
+        *pCmdState = ECS_HIDDEN;
+        return S_OK;
+      }
+    }
+  }
   *pCmdState = ECS_ENABLED;
   return S_OK;
   // COM_TRY_END
