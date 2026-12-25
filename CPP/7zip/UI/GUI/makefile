@@ -1,7 +1,7 @@
 !IFDEF UNDER_CE
 PROG = 7zG.exe
 !ELSE
-PROG = Originium.GUI.exe
+PROG = Zipsy.GUI.exe
 !ENDIF
 CFLAGS = $(CFLAGS) \
   -DZ7_LANG \

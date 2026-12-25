@@ -4,11 +4,11 @@
 #include <CommCtrl.h>
 
 #define USE_COPYRIGHT_CR
-#define MY_PRODUCT_NAME "Originium"
+#define MY_PRODUCT_NAME "Zipsy"
 #include "../../7zVersion.rc"
 #include "resource.h"
 
-MY_VERSION_INFO(MY_VFT_APP, "Originium Uninstaller", "Originium.Uninstall", "Originium.Uninstall.exe")
+MY_VERSION_INFO(MY_VFT_APP, "Zipsy Uninstaller", "Zipsy.Uninstall", "Zipsy.Uninstall.exe")
 
 1  ICON "7zipUninstall.ico"
 
@@ -30,7 +30,7 @@ MY_VERSION_INFO(MY_VFT_APP, "Originium Uninstaller", "Originium.Uninstall", "Ori
 
 IDD_INSTALL DIALOG 0, 0, xs, ys
 STYLE DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VISIBLE
-CAPTION "Uninstall Originium"
+CAPTION "Uninstall Zipsy"
 FONT 8, "MS Shell Dlg"
 BEGIN
   LTEXT          "Uninstall from:", IDT_EXTRACT_EXTRACT_TO, m, m, xc, 8

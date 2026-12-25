@@ -1223,7 +1223,7 @@ void CApp::RefreshTitle(bool always)
   if (_window && !IsPawzipCompactMode())
     ::SendMessage(_window, WM_PAWZIP_PATH_CHANGED, 0, 0);
   #endif
-  UString path = L"Originium";
+  UString path = L"Zipsy";
   const UString &folderPath = GetFocusedPanel()._currentFolderPrefix;
   #ifndef UNDER_CE
   if (IsPawzipFileBoxMode())

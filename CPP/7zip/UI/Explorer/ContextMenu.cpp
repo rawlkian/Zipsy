@@ -1030,7 +1030,7 @@ Z7_COMWF_B CZipContextMenu::QueryContextMenu(HMENU hMenu, UINT indexMenu,
     menuDestroyer.Disable();
     MyAddSubMenu(_commandMap, kMainVerb, menu, indexMenu++, currentCommandID++,
         #ifdef PAWZIP_GUI
-        (UString)"Originium",
+        (UString)"Zipsy",
         #else
         (UString)"7-Zip",
         #endif

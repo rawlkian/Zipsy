@@ -49,7 +49,7 @@ void LoadLangOneTime()
 static void BrandDisplayText(UString &text)
 {
   #ifdef PAWZIP_GUI
-  text.Replace(L"7-Zip", L"Originium");
+  text.Replace(L"7-Zip", L"Zipsy");
   #else
   UNUSED_VAR(text)
   #endif

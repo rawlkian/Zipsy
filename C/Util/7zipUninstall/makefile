@@ -1,4 +1,4 @@
-PROG = Originium.Uninstall.exe
+PROG = Zipsy.Uninstall.exe
 MY_FIXED = 1
 
 !IFDEF Z7_64BIT_INSTALLER

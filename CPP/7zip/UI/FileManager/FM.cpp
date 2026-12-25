@@ -132,7 +132,7 @@ static const UINT kCompactViewButtons[] = {
 static RECT g_WorkspaceRect;
 static bool g_WorkspaceMaximized;
 static const wchar_t kOpenSettingsKey[] = L"Software\\Pawzip\\Workspace";
-static const wchar_t kLegacyWorkspaceKey[] = L"Software\\Originium\\Workspace";
+static const wchar_t kLegacyWorkspaceKey[] = L"Software\\Zipsy\\Workspace";
 
 static const wchar_t *FeatureText(const wchar_t *en, const wchar_t *zh)
 {
@@ -378,7 +378,7 @@ static HRESULT LoadOrMigrateFileBoxPaths(UStringVector &paths)
   const HRESULT located = ::SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, SHGFP_TYPE_CURRENT, local);
   RINOK(located)
   UString legacy(local);
-  legacy += L"\\Originium\\File Box\\";
+  legacy += L"\\Zipsy\\File Box\\";
   CEnumerator enumerator;
   enumerator.SetDirPrefix(us2fs(legacy));
   CFileInfo info;
@@ -1361,7 +1361,7 @@ static bool HandleWorkspaceCommand(HWND window, unsigned command)
     case IDM_DISCARD_ARCHIVE_EDIT:
       if (!panel.ArchiveEditChanged() || ::MessageBoxW(window,
           FeatureText(L"Discard the changes in the working copy?", L"放弃副本中的所有修改吗？"),
-          L"Originium", MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION) == IDYES)
+          L"Zipsy", MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION) == IDYES)
         panel.FinishArchiveEdit(false);
       break;
     case IDM_UNDO_ARCHIVE_EDIT:
@@ -1670,7 +1670,7 @@ static BOOL InitInstance(int nCmdShow)
 
   // LoadString(hInstance, IDS_CLASS, windowClass, MAX_LOADSTRING);
 
-  UString title ("Originium");
+  UString title ("Zipsy");
 
   /*
   //If it is already running, then focus on the window
@@ -3703,7 +3703,7 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
         }
         const int action = ::MessageBoxW(hWnd,
             FeatureText(L"Save the changes in the archive working copy?", L"保存压缩包副本中的修改吗？"),
-            L"Originium", MB_YESNOCANCEL | MB_ICONQUESTION);
+            L"Zipsy", MB_YESNOCANCEL | MB_ICONQUESTION);
         if (action == IDCANCEL || !panel.FinishArchiveEdit(action == IDYES))
           return 0;
       }

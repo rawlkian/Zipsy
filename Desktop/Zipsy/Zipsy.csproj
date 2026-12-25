@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PlatformTarget>x64</PlatformTarget>
+    <ApplicationIcon>../../CPP/7zip/UI/FileManager/Zipsy.ico</ApplicationIcon>
+    <AssemblyName>Zipsy</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Product>Zipsy</Product>
+    <Description>Zipsy archive manager</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms"/>
+    <Using Remove="System.Drawing"/>
+    <Resource Include="../../CPP/7zip/UI/FileManager/Zipsy.ico" Link="Assets/Zipsy.ico"/>
+    <Resource Include="Assets/Kubai.dat"/>
+    <Resource Include="Assets/KubaiFilters.json"/>
+  </ItemGroup>
+</Project>

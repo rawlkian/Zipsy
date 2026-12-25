@@ -6,11 +6,11 @@
 MY_VERSION_INFO_DLL(Z7_UI_PRODUCT_NAME " Shell Extension", Z7_SHELL_STEM)
 
 #ifndef UNDER_CE
-2 24 MOVEABLE PURE "Originium.Shell.dll.manifest"
+2 24 MOVEABLE PURE "Zipsy.Shell.dll.manifest"
 #endif
 
 #ifdef PAWZIP_GUI
-IDI_ICON ICON "../FileManager/Originium.ico"
+IDI_ICON ICON "../FileManager/Zipsy.ico"
 #else
 IDI_ICON ICON "../FileManager/FM.ico"
 #endif

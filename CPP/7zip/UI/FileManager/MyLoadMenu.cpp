@@ -305,7 +305,7 @@ static void MyChangeMenu(HMENU menuLoc, unsigned menuID, unsigned level, unsigne
 
         #ifdef PAWZIP_GUI
         if (item.wID == IDM_ABOUT)
-          newString.Replace(L"7-Zip", L"Originium");
+          newString.Replace(L"7-Zip", L"Zipsy");
         #endif
         const int tabPos = item.StringValue.ReverseFind(L'\t');
         if (tabPos >= 0)

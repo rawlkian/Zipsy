@@ -1,12 +1,12 @@
-param([switch] $Apply)
+﻿param([switch] $Apply)
 
 $ErrorActionPreference = 'Stop'
 $workspace = [IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\')
 $programs = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'Programs')).TrimEnd('\')
-$current = 'Originium-DotNet-Windows-x64-Test-2026-12-10-r90'
-$packagePattern = '^(?:Originium-DotNet|Originium|Originum|Pawzip)-Windows-x64-Test-\d{4}-\d{2}-\d{2}(?:-r\d+)?$'
-$archivePattern = '^Originium-Windows-x64-Test-\d{4}-\d{2}-\d{2}(?:-r\d+)?\.zip$'
-$running = @(Get-CimInstance Win32_Process -Filter "name='Originium.exe'" |
+$current = 'Zipsy-DotNet-Windows-x64-Test-2026-12-10-r90'
+$packagePattern = '^(?:Zipsy-DotNet|Zipsy|Originium-DotNet|Originium|Originum|Pawzip)-Windows-x64-Test-\d{4}-\d{2}-\d{2}(?:-r\d+)?$'
+$archivePattern = '^(?:Zipsy|Originium)-Windows-x64-Test-\d{4}-\d{2}-\d{2}(?:-r\d+)?\.zip$'
+$running = @(Get-CimInstance Win32_Process -Filter "name='Zipsy.exe'" |
     ForEach-Object ExecutablePath | Where-Object { $_ })
 
 $packages = @(Get-ChildItem -LiteralPath $workspace -Directory | Where-Object {
@@ -15,8 +15,8 @@ $packages = @(Get-ChildItem -LiteralPath $workspace -Directory | Where-Object {
     [IO.Path]::GetDirectoryName($packagePath) -eq $workspace -and
     @($running | Where-Object { $_.StartsWith($packagePath + '\', [StringComparison]::OrdinalIgnoreCase) }).Count -eq 0
 })
-$backups = @(Get-ChildItem -LiteralPath $programs -Directory -Filter 'Originium.backup-*' -ErrorAction SilentlyContinue |
-    Where-Object { $_.Name -match '^Originium\.backup-[0-9a-f]{32}$' -and
+$backups = @(Get-ChildItem -LiteralPath $programs -Directory -Filter 'Zipsy.backup-*' -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -match '^Zipsy\.backup-[0-9a-f]{32}$' -and
         [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($_.FullName)) -eq $programs })
 $oldFiles = @(Get-ChildItem -LiteralPath $workspace -File | Where-Object {
     ($_.Name -match $archivePattern -or $_.Name -eq 'Pawzip-26.06-x64-Setup.exe') -and

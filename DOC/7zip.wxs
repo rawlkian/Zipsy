@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 
 <!-- Legacy native MSI definition. It does not package the .NET desktop application.
-     Release the WPF build with Desktop/Originium/Publish.ps1 instead. -->
+     Release the WPF build with Desktop/Zipsy/Publish.ps1 instead. -->
 
 <?define VerMajor = "26" ?>
 <?define VerMinor = "06" ?>

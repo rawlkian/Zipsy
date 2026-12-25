@@ -1,4 +1,4 @@
-/* 7zipUninstall.c - Originium Uninstaller
+/* 7zipUninstall.c - Zipsy Uninstaller
 : Igor Pavlov : Public domain */
 
 #include "Precomp.h"
@@ -42,7 +42,7 @@ typedef enum {
 #define wcslen (size_t)lstrlenW
 #define wcscpy lstrcpyW
 
-// static LPCWSTR const k_7zip = L"Originium";
+// static LPCWSTR const k_7zip = L"Zipsy";
 
 // #define Z7_64BIT_INSTALLER 1
 
@@ -50,7 +50,7 @@ typedef enum {
   #define Z7_64BIT_INSTALLER 1
 #endif
 
-#define k_7zip_with_Ver_base L"Originium " LLL(MY_VERSION)
+#define k_7zip_with_Ver_base L"Zipsy " LLL(MY_VERSION)
 
 #ifdef Z7_64BIT_INSTALLER
 
@@ -144,7 +144,7 @@ static WCHAR tempPath[MAX_PATH * 2 + 40];
 static WCHAR cmdLine[MAX_PATH * 3 + 40];
 static WCHAR copyPath[MAX_PATH * 2 + 40];
 
-static LPCWSTR const kUninstallExe = L"Originium.Uninstall.exe";
+static LPCWSTR const kUninstallExe = L"Zipsy.Uninstall.exe";
 
 #define MAKE_CHAR_UPPER(c) ((((c) >= 'a' && (c) <= 'z') ? (c) - 0x20 : (c)))
 
@@ -396,7 +396,7 @@ static void SetShellProgramsGroup(HWND hwndOwner)
       continue;
 
     NormalizePrefix(link);
-    CatAscii(link, "Originium\\");
+    CatAscii(link, "Zipsy\\");
     
     {
       const size_t baseLen = wcslen(link);
@@ -406,11 +406,11 @@ static void SetShellProgramsGroup(HWND hwndOwner)
       for (k = 0; k < 2; k++)
       {
         CpyAscii(link + baseLen, k == 0 ?
-            "Originium File Manager.lnk" :
-            "Originium Help.lnk");
+            "Zipsy File Manager.lnk" :
+            "Zipsy Help.lnk");
         wcscpy(destPath, path);
         CatAscii(destPath, k == 0 ?
-            "Originium.exe" :
+            "Zipsy.exe" :
             "7-zip.chm");
         
         if (CreateShellLink(link, destPath) == S_OK)
@@ -443,7 +443,7 @@ static LPCSTR const k_ShellEx_Items[] =
 
 static LPCWSTR const k_Shell_Approved = L"Software\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Approved";
 
-static LPCWSTR const k_AppPaths_7zFm = L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\Originium.exe";
+static LPCWSTR const k_AppPaths_7zFm = L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\Zipsy.exe";
 #define k_REG_Uninstall L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\"
 static LPCWSTR const k_Uninstall_7zip = k_REG_Uninstall L"Pawzip";
 
@@ -472,7 +472,7 @@ static void WriteCLSID(void)
   
   if (MyRegistry_QueryString2(HKEY_CLASSES_ROOT, k_Reg_CLSID_7zip_Inproc, NULL, s))
   {
-    if (AreEqual_Path_PrefixName(s, path, L"Originium.Shell.dll"))
+    if (AreEqual_Path_PrefixName(s, path, L"Zipsy.Shell.dll"))
     {
       {
         const LONG res = MyRegistry_DeleteKey(HKEY_CLASSES_ROOT, k_Reg_CLSID_7zip_Inproc);
@@ -486,7 +486,7 @@ static void WriteCLSID(void)
         {
           WCHAR destPath[MAX_PATH];
           CpyAscii(destPath, k_ShellEx_Items[i]);
-          CatAscii(destPath, "\\Originium");
+          CatAscii(destPath, "\\Zipsy");
           
           MyRegistry_DeleteKey(HKEY_CLASSES_ROOT, destPath);
         }
@@ -509,7 +509,7 @@ static void WriteCLSID(void)
   
   if (MyRegistry_QueryString2_32(HKEY_CLASSES_ROOT, k_Reg_CLSID_7zip_Inproc, NULL, s))
   {
-    if (AreEqual_Path_PrefixName(s, path, L"Originium.Shell32.dll"))
+    if (AreEqual_Path_PrefixName(s, path, L"Zipsy.Shell32.dll"))
     {
       {
         const LONG res = MyRegistry_DeleteKey_32(HKEY_CLASSES_ROOT, k_Reg_CLSID_7zip_Inproc);
@@ -523,7 +523,7 @@ static void WriteCLSID(void)
         {
           WCHAR destPath[MAX_PATH];
           CpyAscii(destPath, k_ShellEx_Items[i]);
-          CatAscii(destPath, "\\Originium");
+          CatAscii(destPath, "\\Zipsy");
           
           MyRegistry_DeleteKey_32(HKEY_CLASSES_ROOT, destPath);
         }
@@ -547,7 +547,7 @@ static void WriteCLSID(void)
   if (MyRegistry_QueryString2(HKEY_LOCAL_MACHINE, k_AppPaths_7zFm, NULL, s))
   {
     // RemoveQuotes(s);
-    if (AreEqual_Path_PrefixName(s, path, L"Originium.exe"))
+    if (AreEqual_Path_PrefixName(s, path, L"Zipsy.exe"))
       MyRegistry_DeleteKey(HKEY_LOCAL_MACHINE, k_AppPaths_7zFm);
   }
 
@@ -700,16 +700,16 @@ static const char * const k_Names =
   " 7-zip.chm"
   " 7z.sfx"
   " 7zCon.sfx"
-  " Originium.CLI.exe"
-  " Originium.GUI.exe"
+  " Zipsy.CLI.exe"
+  " Zipsy.GUI.exe"
   " 7z.dll"
   " libwinpthread-1.dll"
-  " Originium.exe"
+  " Zipsy.exe"
   #ifdef USE_7ZIP_32_DLL
-  " Originium.Shell32.dll"
+  " Zipsy.Shell32.dll"
   #endif
-  " Originium.Shell.dll"
-  " Originium.Uninstall.exe";
+  " Zipsy.Shell.dll"
+  " Zipsy.Uninstall.exe";
 
 
 
@@ -1111,7 +1111,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
       if (tempPath[0] != 0)
       {
         wcscpy(copyPath, tempPath);
-        CatAscii(copyPath, "Originium.Uninstall.exe");
+        CatAscii(copyPath, "Zipsy.Uninstall.exe");
         
         if (CopyFileW(modulePath, copyPath, TRUE))
         {

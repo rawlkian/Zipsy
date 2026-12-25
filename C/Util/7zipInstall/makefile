@@ -1,4 +1,4 @@
-PROG = Originium.Setup.exe
+PROG = Zipsy.Setup.exe
 MY_FIXED = 1
 
 !IFDEF Z7_64BIT_INSTALLER

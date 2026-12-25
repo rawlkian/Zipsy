@@ -1,5 +1,5 @@
 #ifdef PAWZIP_GUI
-#define MY_PRODUCT_NAME "Originium"
+#define MY_PRODUCT_NAME "Zipsy"
 #endif
 #include "../Common/ProductName.h"
 #include "../../MyVersionInfo.rc"
@@ -7,7 +7,7 @@
 #include "resource.h"
 
 #ifdef PAWZIP_GUI
-MY_VERSION_INFO_APP("Originium File Manager", Z7_FM_STEM)
+MY_VERSION_INFO_APP("Zipsy File Manager", Z7_FM_STEM)
 #else
 MY_VERSION_INFO_APP("7-Zip File Manager", "7zFM")
 #endif
@@ -201,7 +201,7 @@ BEGIN
   #endif
     MY_MENUITEM_SEPARATOR
 #ifdef PAWZIP_GUI
-  MENUITEM "&About Originium...",           IDM_ABOUT
+  MENUITEM "&About Zipsy...",           IDM_ABOUT
 #else
   MENUITEM "&About 7-Zip...",               IDM_ABOUT
 #endif
@@ -212,11 +212,11 @@ END
 #ifdef UNDER_CE
 IDI_ICON  ICON  "../../UI/FileManager/FM.ico"
 #else
-IDI_ICON  ICON  "../../UI/FileManager/Originium.ico"
+IDI_ICON  ICON  "../../UI/FileManager/Zipsy.ico"
 #endif
 
 #ifndef UNDER_CE
-1  24  MOVEABLE PURE   "../../UI/FileManager/Originium.exe.manifest"
+1  24  MOVEABLE PURE   "../../UI/FileManager/Zipsy.exe.manifest"
 #endif
 
 IDB_ADD        BITMAP  "../../UI/FileManager/Add.bmp"

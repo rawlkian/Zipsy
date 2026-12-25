@@ -606,7 +606,7 @@ SOURCE=..\..\..\Windows\Window.h
 # End Group
 # Begin Source File
 
-SOURCE=".\Originium.Shell.dll.manifest"
+SOURCE=".\Zipsy.Shell.dll.manifest"
 # End Source File
 # Begin Source File
 

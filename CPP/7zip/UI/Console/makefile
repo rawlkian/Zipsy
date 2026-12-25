@@ -1,7 +1,7 @@
 !IFDEF UNDER_CE
 PROG = 7z.exe
 !ELSE
-PROG = Originium.CLI.exe
+PROG = Zipsy.CLI.exe
 !ENDIF
 CFLAGS = $(CFLAGS)  \
   -DZ7_EXTERNAL_CODECS \

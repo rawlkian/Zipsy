@@ -56,11 +56,11 @@ bool CAboutDialog::OnInit()
   #ifdef PAWZIP_GUI
   UString caption;
   GetText(caption);
-  caption.Replace(L"7-Zip", L"Originium");
+  caption.Replace(L"7-Zip", L"Zipsy");
   SetText(caption);
   if (g_LangID.IsPrefixedBy(L"zh-"))
     SetItemText(IDB_ABOUT_HOMEPAGE, L"\x5F15\x64CE\x4E3B\x9875");
-  SetItemText(IDT_ABOUT_VERSION, UString("Originium " MY_VERSION_CPU));
+  SetItemText(IDT_ABOUT_VERSION, UString("Zipsy " MY_VERSION_CPU));
   #else
   SetItemText(IDT_ABOUT_VERSION, UString("7-Zip " MY_VERSION_CPU));
   #endif

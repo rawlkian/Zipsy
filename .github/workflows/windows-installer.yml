@@ -1,10 +1,13 @@
 name: Windows installer
 
 on:
+  push:
+    tags:
+      - 'v*'
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   installer:
@@ -23,11 +26,11 @@ jobs:
           if (!$vs) { throw 'MSVC build tools not found.' }
           & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
 
-          $native = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\originium-native"
+          $native = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\zipsy-native"
           $components = [ordered]@{
-            'UI/Console' = 'Originium.CLI.exe'
-            'UI/GUI' = 'Originium.GUI.exe'
-            'UI/Explorer' = 'Originium.Shell.dll'
+            'UI/Console' = 'Zipsy.CLI.exe'
+            'UI/GUI' = 'Zipsy.GUI.exe'
+            'UI/Explorer' = 'Zipsy.Shell.dll'
             'Bundles/Format7zF' = '7z.dll'
             'Bundles/SFXWin' = '7z.sfx'
             'Bundles/SFXCon' = '7zCon.sfx'
@@ -52,31 +55,31 @@ jobs:
       - name: Package self-contained desktop app
         shell: pwsh
         run: |
-          $payload = "$env:RUNNER_TEMP\originium-payload"
-          ./Desktop/Originium/Publish.ps1 -NativeDirectory "$env:RUNNER_TEMP\originium-native" -OutputDirectory $payload -SelfContained
+          $payload = "$env:RUNNER_TEMP\zipsy-payload"
+          ./Desktop/Zipsy/Publish.ps1 -NativeDirectory "$env:RUNNER_TEMP\zipsy-native" -OutputDirectory $payload -SelfContained
           $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (!(Test-Path -LiteralPath $compiler)) {
             choco install innosetup --yes --no-progress
             if ($LASTEXITCODE -ne 0) { throw 'Could not install Inno Setup.' }
           }
-          & $compiler "/DPayloadDir=$payload" "/O$env:RUNNER_TEMP\originium-release" Desktop/Originium/Setup.iss
+          & $compiler "/DPayloadDir=$payload" "/O$env:RUNNER_TEMP\zipsy-release" Desktop/Zipsy/Setup.iss
           if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
       - name: Smoke-test installation and archive round trip
         shell: pwsh
         run: |
-          $setup = Get-Item "$env:RUNNER_TEMP\originium-release\*-Setup.exe"
+          $setup = Get-Item "$env:RUNNER_TEMP\zipsy-release\*-Setup.exe"
           $process = Start-Process -FilePath $setup.FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "Installer exited with $($process.ExitCode)." }
-          $app = "$env:LOCALAPPDATA\Programs\Originium"
-          $cli = Join-Path $app 'Originium.CLI.exe'
-          $runtime = Get-Content -LiteralPath "$app\Originium.runtimeconfig.json" -Raw | ConvertFrom-Json
-          if (!$runtime.runtimeOptions.includedFrameworks -or !(Test-Path -LiteralPath "$app\Originium.exe")) {
+          $app = "$env:LOCALAPPDATA\Programs\Zipsy"
+          $cli = Join-Path $app 'Zipsy.CLI.exe'
+          $runtime = Get-Content -LiteralPath "$app\Zipsy.runtimeconfig.json" -Raw | ConvertFrom-Json
+          if (!$runtime.runtimeOptions.includedFrameworks -or !(Test-Path -LiteralPath "$app\Zipsy.exe")) {
             throw 'Installed desktop app is missing its self-contained runtime.'
           }
-          $test = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\originium-smoke"
+          $test = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\zipsy-smoke"
           Push-Location $test.FullName
           try {
-            Set-Content -LiteralPath input.txt -Value 'Originium archive smoke test'
+            Set-Content -LiteralPath input.txt -Value 'Zipsy archive smoke test'
             & $cli a sample.7z input.txt
             if ($LASTEXITCODE -ne 0) { throw 'Archive creation failed.' }
             & $cli x sample.7z -oextracted
@@ -85,7 +88,22 @@ jobs:
           } finally { Pop-Location }
       - uses: actions/upload-artifact@v4
         with:
-          name: Originium-Windows-x64-Setup
-          path: ${{ runner.temp }}/originium-release/*-Setup.exe
+          name: Zipsy-Windows-x64-Setup
+          path: ${{ runner.temp }}/zipsy-release/*-Setup.exe
           if-no-files-found: error
           compression-level: 0
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $version = $tag.TrimStart('v')
+          $setup = Get-ChildItem "$env:RUNNER_TEMP\zipsy-release" -Filter *-Setup.exe | Select-Object -First 1
+          if (!$setup) { throw 'Installer was not produced.' }
+          if (gh release view $tag 2>$null) {
+            gh release upload $tag $setup.FullName --clobber
+          } else {
+            gh release create $tag $setup.FullName --title "Zipsy $version" --notes "Zipsy $version Windows x64 installer (self-contained .NET 10 desktop app with native archive engine)."
+          }

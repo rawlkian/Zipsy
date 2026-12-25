@@ -251,7 +251,7 @@ bool CMenuPage::OnInit()
       s = "CRC SHA";
     else if (menuItem.Flag == kCRC_Cascaded)
       #ifdef PAWZIP_GUI
-      s = "Originium > CRC SHA";
+      s = "Zipsy > CRC SHA";
       #else
       s = "7-Zip > CRC SHA";
       #endif

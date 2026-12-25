@@ -1,7 +1,7 @@
 !IFDEF UNDER_CE
 PROG = 7-zip.dll
 !ELSE
-PROG = Originium.Shell.dll
+PROG = Zipsy.Shell.dll
 !ENDIF
 DEF_FILE = Explorer.def
 CFLAGS = $(CFLAGS) \

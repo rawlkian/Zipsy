@@ -1,0 +1,186 @@
+<Window x:Class="Zipsy.SettingsWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Zipsy"
+        Title="Zipsy 设置" Width="690" Height="535" MinWidth="620" MinHeight="470"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource Raised}" Foreground="{DynamicResource Ink}"
+        FontFamily="Segoe UI Variable Text, Microsoft YaHei UI" FontSize="13">
+    <Window.Resources>
+        <Style TargetType="TabControl">
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabControl">
+                <DockPanel>
+                    <TabPanel DockPanel.Dock="Top" IsItemsHost="True" Margin="0,0,0,10"/>
+                    <Border Background="{DynamicResource Pane}" BorderBrush="{DynamicResource Divider}" BorderThickness="1" CornerRadius="9">
+                        <ContentPresenter ContentSource="SelectedContent"/>
+                    </Border>
+                </DockPanel>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
+        <Style TargetType="TabItem">
+            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+            <Setter Property="Padding" Value="14,7"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem">
+                <Border x:Name="Surface" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}" Margin="0,0,4,0">
+                    <ContentPresenter ContentSource="Header"/>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsSelected" Value="True">
+                        <Setter TargetName="Surface" Property="Background" Value="{DynamicResource Selected}"/>
+                        <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+                    </Trigger>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
+        <Style x:Key="SectionHeading" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
+        </Style>
+        <Style x:Key="Hint" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="OptionCheck" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border x:Name="Box" Width="15" Height="15" Background="{DynamicResource Input}"
+                            BorderBrush="{DynamicResource Muted}" BorderThickness="1" CornerRadius="4" VerticalAlignment="Center">
+                        <Path x:Name="Tick" Data="M 0,3 L 2.4,5.4 L 6.8,0.7" Stroke="{DynamicResource OnPrimary}"
+                              StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                    </Border>
+                    <ContentPresenter Margin="9,0,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsChecked" Value="True">
+                        <Setter TargetName="Box" Property="Background" Value="{DynamicResource Accent}"/>
+                        <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                        <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+                    </Trigger>
+                    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
+                <Grid>
+                    <ToggleButton x:Name="DropDownToggle" Focusable="False" ClickMode="Press"
+                                  IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                        <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+                            <Border x:Name="Surface" Background="{DynamicResource Input}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="6">
+                                <local:KubaiIcon NameKey="ChevronDown" Width="14" Height="14" Foreground="{DynamicResource Muted}" HorizontalAlignment="Right" Margin="0,0,10,0"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate></ToggleButton.Template>
+                    </ToggleButton>
+                    <ContentPresenter Margin="10,0,31,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                                      Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
+                    <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True" Focusable="False"
+                           IsOpen="{TemplateBinding IsDropDownOpen}" PopupAnimation="Fade">
+                        <Border Background="{DynamicResource Raised}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="6"
+                                MinWidth="290" MaxHeight="240" Padding="3">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer>
+                        </Border>
+                    </Popup>
+                </Grid>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="Padding" Value="9,6"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">
+                <Border x:Name="ItemSurface" Background="Transparent" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                    <ContentPresenter/>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="ItemSurface" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+                    <Trigger Property="IsSelected" Value="True"><Setter TargetName="ItemSurface" Property="Background" Value="{DynamicResource Selected}"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
+    </Window.Resources>
+    <Grid Margin="17">
+        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <TabControl x:Name="Pages">
+            <TabItem Header="常规">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="20">
+                    <TextBlock Text="打开压缩包时" Style="{StaticResource SectionHeading}"/>
+                    <ComboBox x:Name="OpenAction" Width="290" HorizontalAlignment="Left">
+                        <ComboBoxItem Content="打开完整工作区" Tag="Workspace"/>
+                        <ComboBoxItem Content="打开速览模式" Tag="QuickView"/>
+                        <ComboBoxItem Content="直接解压到同目录" Tag="ExtractHere"/>
+                    </ComboBox>
+                    <TextBlock Text="双击压缩包以及从 Windows 打开压缩包时使用。" Style="{StaticResource Hint}" Margin="0,6,0,22"/>
+                    <TextBlock Text="启动时的文件视图" Style="{StaticResource SectionHeading}"/>
+                    <ComboBox x:Name="DefaultView" Width="290" HorizontalAlignment="Left">
+                        <ComboBoxItem Content="详细信息" Tag="Details"/>
+                        <ComboBoxItem Content="大图标" Tag="Icons"/>
+                    </ComboBox>
+                    <TextBlock Text="不改变当前窗口的视图，下一次启动时生效。" Style="{StaticResource Hint}" Margin="0,6,0,22"/>
+                    <TextBlock Text="主题配色" Style="{StaticResource SectionHeading}"/>
+                    <ComboBox x:Name="Theme" Width="290" HorizontalAlignment="Left">
+                        <ComboBoxItem Content="极光" Tag="Aurora"/>
+                        <ComboBoxItem Content="冰川" Tag="Glacier"/>
+                        <ComboBoxItem Content="霜白" Tag="Frost"/>
+                        <ComboBoxItem Content="终末地 · 深色" Tag="EndfieldDark"/>
+                        <ComboBoxItem Content="终末地 · 浅色" Tag="EndfieldLight"/>
+                    </ComboBox>
+                </StackPanel></ScrollViewer>
+            </TabItem>
+            <TabItem Header="文件列表">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="20">
+                    <TextBlock Text="显示" Style="{StaticResource SectionHeading}"/>
+                    <CheckBox x:Name="ShowHiddenFiles" Content="显示隐藏和系统文件" Style="{StaticResource OptionCheck}" Margin="0,0,0,9"/>
+                    <TextBlock Text="关闭后，磁盘目录中的隐藏及系统项目不再出现在列表中。" Style="{StaticResource Hint}" Margin="0,0,0,24"/>
+                    <TextBlock Text="行距" Style="{StaticResource SectionHeading}"/>
+                    <CheckBox x:Name="DenseRows" Content="使用紧凑行距" Style="{StaticResource OptionCheck}" Margin="0,0,0,9"/>
+                    <TextBlock Text="缩小完整工作区文件列表的行高；速览模式始终使用紧凑行距。" Style="{StaticResource Hint}"/>
+                </StackPanel></ScrollViewer>
+            </TabItem>
+            <TabItem Header="文件夹">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="20">
+                    <TextBlock Text="临时工作目录" Style="{StaticResource SectionHeading}"/>
+                    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <Border Background="{DynamicResource Input}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="6" MinHeight="32">
+                            <TextBox x:Name="WorkDirectory" VerticalContentAlignment="Center" Margin="9,0"/>
+                        </Border>
+                        <Button Grid.Column="1" Content="浏览…" Margin="8,0,0,0" MinWidth="74" Style="{StaticResource SubtleButton}" Click="BrowseWorkDirectoryClick"/>
+                    </Grid>
+                    <TextBlock Text="留空时使用 Windows 临时目录。用于归档编辑、添加文件及临时文件。" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
+                </StackPanel></ScrollViewer>
+            </TabItem>
+            <TabItem Header="解压">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="20">
+                    <TextBlock Text="下载来源标记（Zone.Identifier）" Style="{StaticResource SectionHeading}"/>
+                    <ComboBox x:Name="ZoneMode" Width="290" HorizontalAlignment="Left">
+                        <ComboBoxItem Content="使用 7-Zip 默认行为" Tag="-1"/>
+                        <ComboBoxItem Content="不传递" Tag="0"/>
+                        <ComboBoxItem Content="传递到解压后的文件" Tag="1"/>
+                        <ComboBoxItem Content="仅传递到 Office 文件" Tag="2"/>
+                    </ComboBox>
+                    <TextBlock Text="该设置用于之后的解压操作。Windows 可能据此提示文件来自互联网。" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
+                </StackPanel></ScrollViewer>
+            </TabItem>
+            <TabItem Header="系统">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="20">
+                    <TextBlock Text="文件关联" Style="{StaticResource SectionHeading}"/>
+                    <TextBlock x:Name="AssociationSummary" Style="{StaticResource Hint}" Margin="0,0,0,10"/>
+                    <Button Content="打开 Windows 默认应用设置" Width="210" HorizontalAlignment="Left" Style="{StaticResource SubtleButton}" Click="OpenDefaultAppsClick"/>
+                    <TextBlock Text="Windows 会保留用户选择的默认程序；修改关联需在系统设置中完成。" Style="{StaticResource Hint}" Margin="0,9,0,24"/>
+                    <TextBlock Text="资源管理器集成" Style="{StaticResource SectionHeading}"/>
+                    <TextBlock x:Name="IntegrationSummary" Style="{StaticResource Hint}"/>
+                </StackPanel></ScrollViewer>
+            </TabItem>
+        </TabControl>
+        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,15,0,0">
+            <Button Content="取消" IsCancel="True" MinWidth="75" Margin="0,0,8,0"/>
+            <Button Content="保存" IsDefault="True" MinWidth="90" Style="{StaticResource PrimaryButton}" Click="SaveClick"/>
+        </StackPanel>
+    </Grid>
+</Window>

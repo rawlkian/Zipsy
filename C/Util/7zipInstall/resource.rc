@@ -4,13 +4,13 @@
 #include <CommCtrl.h>
 
 #define USE_COPYRIGHT_CR
-#define MY_PRODUCT_NAME "Originium"
+#define MY_PRODUCT_NAME "Zipsy"
 #include "../../7zVersion.rc"
 #include "resource.h"
 
-MY_VERSION_INFO(MY_VFT_APP, "Originium Installer", "Originium.Setup", "Originium.Setup.exe")
+MY_VERSION_INFO(MY_VFT_APP, "Zipsy Installer", "Zipsy.Setup", "Zipsy.Setup.exe")
 
-1  ICON "../../../CPP/7zip/UI/FileManager/Originium.ico"
+1  ICON "../../../CPP/7zip/UI/FileManager/Zipsy.ico"
 
 #define xc 184
 #define yc 96
@@ -30,7 +30,7 @@ MY_VERSION_INFO(MY_VFT_APP, "Originium Installer", "Originium.Setup", "Originium
 
 IDD_INSTALL DIALOG 0, 0, xs, ys
 STYLE DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VISIBLE
-CAPTION "Install Originium"
+CAPTION "Install Zipsy"
 FONT 8, "MS Shell Dlg"
 BEGIN
   LTEXT          "Destination folder:", IDT_EXTRACT_EXTRACT_TO, m, m, xc, 8

@@ -1,4 +1,4 @@
-/* 7zipInstall.c - Originium Installer
+/* 7zipInstall.c - Zipsy Installer
 : Igor Pavlov : Public domain */
 
 #include "Precomp.h"
@@ -56,7 +56,7 @@ typedef enum {
 #define Z7_7ZIP_CUR_VER ((MY_VER_MAJOR << 16) | MY_VER_MINOR)
 #define Z7_7ZIP_DLL_VER_COMPAT ((16 << 16) | 3)
 
-static LPCSTR const k_7zip = "Originium";
+static LPCSTR const k_7zip = "Zipsy";
 
 static LPCWSTR const k_Reg_Software_7zip = L"Software\\Pawzip";
 
@@ -66,7 +66,7 @@ static LPCWSTR const k_Reg_Software_7zip = L"Software\\Pawzip";
   #define Z7_64BIT_INSTALLER 1
 #endif
 
-#define k_7zip_with_Ver_base L"Originium " LLL(MY_VERSION)
+#define k_7zip_with_Ver_base L"Zipsy " LLL(MY_VERSION)
 
 #ifdef Z7_64BIT_INSTALLER
 
@@ -620,9 +620,9 @@ static LPCWSTR FindSubString(LPCWSTR s1, const char *s2)
 static void Set7zipPostfix(WCHAR *s)
 {
   NormalizePrefix(s);
-  if (FindSubString(s, "Originium"))
+  if (FindSubString(s, "Zipsy"))
     return;
-  CatAscii(s, "Originium\\");
+  CatAscii(s, "Zipsy\\");
 }
     
 
@@ -827,12 +827,12 @@ static void SetShellProgramsGroup(HWND hwndOwner)
       for (k = 0; k < 2; k++)
       {
         CpyAscii(link + baseLen, k == 0 ?
-            "Originium File Manager.lnk" :
-            "Originium Help.lnk"
+            "Zipsy File Manager.lnk" :
+            "Zipsy Help.lnk"
            );
         wcscpy(destPath, path);
         CatAscii(destPath, k == 0 ?
-            "Originium.exe" :
+            "Zipsy.exe" :
             "7-zip.chm");
         
         if (i == 0)
@@ -850,7 +850,7 @@ static void SetShellProgramsGroup(HWND hwndOwner)
 }
 
 static LPCWSTR const k_Shell_Approved = L"Software\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Approved";
-static LPCWSTR const k_7zip_ShellExtension = L"Originium Shell Extension";
+static LPCWSTR const k_7zip_ShellExtension = L"Zipsy Shell Extension";
 
 static void WriteCLSID(void)
 {
@@ -867,7 +867,7 @@ static void WriteCLSID(void)
   {
     WCHAR destPath[MAX_PATH + 40];
     wcscpy(destPath, path);
-    CatAscii(destPath, "Originium.Shell32.dll");
+    CatAscii(destPath, "Zipsy.Shell32.dll");
     /* res = */ MyRegistry_SetString(destKey, NULL, destPath);
     /* res = */ MyRegistry_SetString(destKey, L"ThreadingModel", L"Apartment");
     // DeleteRegValue(destKey, L"InprocServer32");
@@ -886,7 +886,7 @@ static void WriteCLSID(void)
   {
     WCHAR destPath[MAX_PATH + 40];
     wcscpy(destPath, path);
-    CatAscii(destPath, "Originium.Shell.dll");
+    CatAscii(destPath, "Zipsy.Shell.dll");
     /* res = */ MyRegistry_SetString(destKey, NULL, destPath);
     /* res = */ MyRegistry_SetString(destKey, L"ThreadingModel", L"Apartment");
     // DeleteRegValue(destKey, L"InprocServer32");
@@ -911,7 +911,7 @@ static void WriteShellEx(void)
   for (i = 0; i < Z7_ARRAY_SIZE(k_ShellEx_Items); i++)
   {
     CpyAscii(destPath, k_ShellEx_Items[i]);
-    CatAscii(destPath, "\\Originium");
+    CatAscii(destPath, "\\Zipsy");
 
     #ifdef USE_7ZIP_32_DLL
     MyRegistry_CreateKeyAndVal_32(HKEY_CLASSES_ROOT, destPath, NULL, k_7zip_CLSID);
@@ -926,11 +926,11 @@ static void WriteShellEx(void)
 
 
   wcscpy(destPath, path);
-  CatAscii(destPath, "Originium.exe");
+  CatAscii(destPath, "Zipsy.exe");
   
   {
     HKEY destKey = 0;
-    LONG res = MyRegistry_CreateKey(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\Originium.exe", &destKey);
+    LONG res = MyRegistry_CreateKey(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\Zipsy.exe", &destKey);
     if (res == ERROR_SUCCESS)
     {
       MyRegistry_SetString(destKey, NULL, destPath);
@@ -952,7 +952,7 @@ static void WriteShellEx(void)
 
       destPath[0] = '\"';
       wcscpy(destPath + 1, path);
-      CatAscii(destPath, "Originium.Uninstall.exe\"");
+      CatAscii(destPath, "Zipsy.Uninstall.exe\"");
       MyRegistry_SetString(destKey, L"UninstallString", destPath);
 
       CatAscii(destPath, " /S");
@@ -1493,9 +1493,9 @@ if (res == SZ_OK)
               continue;
             }
             
-            if (FindSubString(temp, "Originium.Shell.dll")
+            if (FindSubString(temp, "Zipsy.Shell.dll")
                 #ifdef USE_7ZIP_32_DLL
-                || FindSubString(temp, "Originium.Shell32.dll")
+                || FindSubString(temp, "Zipsy.Shell32.dll")
                 #endif
                 )
             {

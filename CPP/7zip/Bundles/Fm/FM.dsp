@@ -2149,7 +2149,7 @@ SOURCE=..\..\IProgress.h
 # End Group
 # Begin Source File
 
-SOURCE=..\..\UI\FileManager\Originium.exe.manifest
+SOURCE=..\..\UI\FileManager\Zipsy.exe.manifest
 # End Source File
 # Begin Source File
 

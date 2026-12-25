@@ -17,7 +17,7 @@
 namespace {
 
 const wchar_t kPasswordBookPrefix[] = L"Pawzip/PasswordBook/";
-const wchar_t kLegacyPasswordBookPrefix[] = L"Originium/PasswordBook/";
+const wchar_t kLegacyPasswordBookPrefix[] = L"Zipsy/PasswordBook/";
 
 const wchar_t *BookText(const wchar_t *english, const wchar_t *chinese)
 {

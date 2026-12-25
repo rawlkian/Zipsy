@@ -1577,7 +1577,7 @@ SOURCE=..\..\Archive\Common\MultiStream.h
 # End Group
 # Begin Source File
 
-SOURCE=.\Originium.exe.manifest
+SOURCE=.\Zipsy.exe.manifest
 # End Source File
 # Begin Source File
 
